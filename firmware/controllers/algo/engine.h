@@ -316,6 +316,8 @@ public:
     TestExecutor scheduler{};
 
     std::function<void(IgnitionEvent*, bool)> onIgnitionEvent;
+    // Observes the cylinder index handed to knock sensing after each spark
+    std::function<void(uint8_t)> onSparkFireKnockSenseForTests;
     std::function<void(const IgnitionEvent&, efitick_t, angle_t, efitick_t)> onScheduleTurnSparkPinHighStartCharging
             = [](const IgnitionEvent&, efitick_t, angle_t, efitick_t) -> void {};
     std::function<void(const IgnitionEvent&, efitick_t)> onScheduleOverFireSparkAndPrepareNextSchedule

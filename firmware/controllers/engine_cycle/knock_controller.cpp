@@ -246,6 +246,11 @@ static void startKnockSampling(Engine* p_engine) {
  * rusEFI uses a crank-angle based window for knock detection.
  */
 void Engine::onSparkFireKnockSense(uint8_t cylinderNumber, efitick_t nowNt) {
+#if EFI_UNIT_TEST
+	if (onSparkFireKnockSenseForTests) {
+		onSparkFireKnockSenseForTests(cylinderNumber);
+	}
+#endif // EFI_UNIT_TEST
 #if EFI_SOFTWARE_KNOCK
 	cylinderNumberCopy = cylinderNumber;
 	scheduleByAngle(nullptr, nowNt,
