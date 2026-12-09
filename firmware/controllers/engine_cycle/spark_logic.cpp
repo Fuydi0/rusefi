@@ -307,7 +307,10 @@ void fireSparkAndPrepareNextSchedule(IgnitionEvent *event) {
 		prepareCylinderIgnitionSchedule(dwellAngleDuration, sparkDwell, event);
 	}
 
-	engine->onSparkFireKnockSense(event->cylinderIndex, nowNt);
+	// Knock gains, sensor channel selection and per-cylinder knock levels are indexed by
+	// physical cylinder. event->cylinderIndex is the position in the firing order and
+	// event->coilIndex depends on ignition mode, so neither is the cylinder that just fired.
+	engine->onSparkFireKnockSense(getCylinderNumberAtIndex(event->cylinderIndex), nowNt);
 }
 
 static bool startDwellByTurningSparkPinHigh(IgnitionEvent *event, IgnitionOutputPin *output) {

@@ -253,13 +253,11 @@ TEST(Knock, FuelTrimReapply) {
 // Coverage for knock cylinder attribution with a non-sequential firing order.
 // Knock gains, sensor channel selection and per-cylinder knock levels are all indexed
 // by physical cylinder, so knock sensing should receive the cylinder that just fired.
-// This test documents the current behavior: knock sensing receives the position of the
-// spark event in the firing order instead.
-TEST(Knock, SparkReportsFiringOrderPositionToKnockSensing) {
+static void checkKnockCylinderAttribution(ignition_mode_e ignitionMode) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	engineConfiguration->cylindersCount = 4;
 	engineConfiguration->firingOrder = FO_1_3_4_2;
-	engineConfiguration->ignitionMode = IM_INDIVIDUAL_COILS;
+	engineConfiguration->ignitionMode = ignitionMode;
 	engineConfiguration->isIgnitionEnabled = true;
 
 	constexpr float rpm = 3000;
@@ -275,19 +273,25 @@ TEST(Knock, SparkReportsFiringOrderPositionToKnockSensing) {
 		reportedCylinder = cylinderNumber;
 	};
 
-	// expected[position] = {physical cylinder index (coil), index reported to knock sensing}
 	// Firing order 1-3-4-2: position 1 fires cylinder 3 (index 2), position 3 fires cylinder 2 (index 1)
-	constexpr int expectedCoil[] = { 0, 2, 3, 1 };
+	constexpr int expectedCylinder[] = { 0, 2, 3, 1 };
 	for (size_t position = 0; position < 4; position++) {
 		auto& event = engine->ignitionEvents.elements[position];
-		EXPECT_EQ(expectedCoil[position], event.coilIndex) << "position " << position;
 
 		reportedCylinder = -1;
 		fireSparkAndPrepareNextSchedule(&event);
 
-		// Current behavior: the firing order position is reported, not the physical cylinder
-		EXPECT_EQ((int)position, reportedCylinder) << "position " << position;
+		EXPECT_EQ(expectedCylinder[position], reportedCylinder) << "position " << position;
 	}
 
 	engine->onSparkFireKnockSenseForTests = nullptr;
+}
+
+TEST(Knock, SparkReportsPhysicalCylinderToKnockSensingIndividualCoils) {
+	checkKnockCylinderAttribution(IM_INDIVIDUAL_COILS);
+}
+
+// With wasted spark, coilIndex only names the coil pair, so it cannot stand in for the cylinder
+TEST(Knock, SparkReportsPhysicalCylinderToKnockSensingWastedSpark) {
+	checkKnockCylinderAttribution(IM_WASTED_SPARK);
 }
