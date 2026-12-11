@@ -162,4 +162,11 @@ TEST(LuaExige, AllEcuScriptsLoadTogether) {
 		+ readExigeFile("ecu_main.lua")
 		+ mainChecks;
 	EXPECT_EQ(testLuaReturnsNumber(full.c_str()), 50);
+
+	// The tune stores the script in a fixed-size field: super-uaEFI sets LUA_SCRIPT_SIZE to 25000
+	size_t scriptSize = readExigeFile("ecu_can_rx.lua").size()
+		+ readExigeFile("ecu_pdm_tx.lua").size()
+		+ readExigeFile("ecu_shift.lua").size()
+		+ readExigeFile("ecu_main.lua").size();
+	EXPECT_LT(scriptSize, 25000u);
 }
