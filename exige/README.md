@@ -20,6 +20,12 @@ scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
 - `lua/ecu_main.lua` : boucle principale (`onTick`), qui appelle les autres
   parties à leur fréquence.
 
+- `can/exige.dbc` : description des messages CAN du projet au format DBC,
+  lisible par les enregistreurs et les outils d'analyse (SavvyCAN, cantools…).
+  La diffusion standard de rusEFI (0x200 à 0x20B) est décrite dans
+  `firmware/controllers/can/rusEFI_CAN_verbose.dbc`. Vérification rapide :
+  `python3 -c "import cantools; cantools.database.load_file('exige/can/exige.dbc')"`.
+
 Le script Lua de l'ECU est la mise bout à bout de ces fichiers, dans cet ordre,
 `ecu_main.lua` en dernier.
 

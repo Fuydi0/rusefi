@@ -1,0 +1,139 @@
+VERSION ""
+
+
+NS_ :
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	BA_DEF_DEF_
+
+BS_:
+
+BU_: ECU PDM BCM ENGINE_INPUTS LOGGER KEYPAD
+
+
+BO_ 256 EcuToPdm: 8 ECU
+ SG_ FuelPumpCommand : 0|8@1+ (0.5,0) [0|127.5] "%" PDM
+ SG_ Fan1Command : 8|8@1+ (0.5,0) [0|127.5] "%" PDM
+ SG_ Fan2Command : 16|8@1+ (0.5,0) [0|127.5] "%" PDM
+ SG_ WaterPumpCommand : 24|8@1+ (0.5,0) [0|127.5] "%" PDM
+ SG_ EngineRunning : 32|1@1+ (1,0) [0|1] "" PDM
+ SG_ FuelPumpRequested : 33|1@1+ (1,0) [0|1] "" PDM
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" PDM
+
+BO_ 768 BcmWheelSpeeds: 8 BCM
+ SG_ WheelSpeedFL : 0|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
+ SG_ WheelSpeedFR : 16|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
+ SG_ WheelSpeedRL : 32|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
+ SG_ WheelSpeedRR : 48|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
+
+BO_ 769 BcmBrakesClutch: 8 BCM
+ SG_ BrakePressureFront : 0|16@1+ (0.1,0) [0|6553.5] "bar" ECU,LOGGER
+ SG_ BrakePressureRear : 16|16@1+ (0.1,0) [0|6553.5] "bar" ECU,LOGGER
+ SG_ ClutchPosition : 32|16@1+ (0.01,0) [0|655.35] "%" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+BO_ 770 BcmVehicle: 8 BCM
+ SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
+ SG_ WheelSlip : 16|16@1- (0.01,0) [-327.68|327.67] "%" ECU,LOGGER
+ SG_ SteeringAngle : 32|16@1- (0.1,0) [-3276.8|3276.7] "deg" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+BO_ 1024 EngineInputsFast: 8 ENGINE_INPUTS
+ SG_ AirboxPressure : 0|16@1+ (0.01,0) [0|655.35] "kPa" ECU,LOGGER
+ SG_ CrankcasePressure : 16|16@1+ (0.01,0) [0|655.35] "kPa" ECU,LOGGER
+ SG_ DisaPosition : 32|16@1+ (0.01,0) [0|655.35] "%" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+BO_ 1025 EngineInputsTemps: 8 ENGINE_INPUTS
+ SG_ FuelTemperature : 0|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
+ SG_ OilTemperature : 16|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
+ SG_ CoolantReturnTemperature : 32|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+BO_ 1026 EngineInputsSlow: 8 ENGINE_INPUTS
+ SG_ CoolantPressure : 0|16@1+ (0.1,0) [0|6553.5] "kPa" ECU,LOGGER
+ SG_ AmbientTemperature : 16|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
+ SG_ GearboxOilTemperature : 32|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+BO_ 1027 EngineInputsEgt: 8 ENGINE_INPUTS
+ SG_ Egt1 : 0|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+ SG_ Egt2 : 16|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+ SG_ Egt3 : 32|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+ SG_ Egt4 : 48|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+
+BO_ 1028 EngineInputsEgtCollector: 8 ENGINE_INPUTS
+ SG_ Egt5 : 0|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+BO_ 1280 PdmCurrentsLow: 8 PDM
+ SG_ Out1Current : 0|8@1+ (0.1,0) [0|25.5] "A" LOGGER
+ SG_ Out2Current : 8|8@1+ (0.1,0) [0|25.5] "A" LOGGER
+ SG_ Out3Current : 16|8@1+ (0.1,0) [0|25.5] "A" LOGGER
+ SG_ Out4Current : 24|8@1+ (0.1,0) [0|25.5] "A" LOGGER
+ SG_ Out5Current : 32|8@1+ (0.1,0) [0|25.5] "A" LOGGER
+ SG_ Out6Current : 40|8@1+ (0.1,0) [0|25.5] "A" LOGGER
+ SG_ Out7Current : 48|8@1+ (0.1,0) [0|25.5] "A" LOGGER
+ SG_ Out8Current : 56|8@1+ (0.1,0) [0|25.5] "A" LOGGER
+
+BO_ 1281 PdmCurrentsHigh: 8 PDM
+ SG_ Out9Current : 0|16@1+ (0.1,0) [0|6553.5] "A" LOGGER
+ SG_ Out10Current : 16|16@1+ (0.1,0) [0|6553.5] "A" LOGGER
+ SG_ Out11Current : 32|16@1+ (0.1,0) [0|6553.5] "A" LOGGER
+ SG_ Out12Current : 48|16@1+ (0.1,0) [0|6553.5] "A" LOGGER
+
+BO_ 1282 PdmStatus: 8 PDM
+ SG_ OutputsOn1to8 : 0|8@1+ (1,0) [0|255] "" ECU,LOGGER
+ SG_ OutputsOn9to12 : 8|4@1+ (1,0) [0|15] "" ECU,LOGGER
+ SG_ PdmState : 12|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ OutputsFault1to8 : 16|8@1+ (1,0) [0|255] "" ECU,LOGGER
+ SG_ OutputsFault9to12 : 24|4@1+ (1,0) [0|15] "" ECU,LOGGER
+ SG_ EcuSilent : 28|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ InertiaSwitchTripped : 29|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ CoolantLevelLow : 30|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ WaterPumpLinSilent : 31|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ BatteryVoltage : 32|8@1+ (0.1,0) [0|25.5] "V" ECU,LOGGER
+ SG_ WaterPumpSpeed : 40|8@1+ (25,0) [0|6375] "rpm" ECU,LOGGER
+ SG_ PdmTemperature : 48|8@1- (1,0) [-128|127] "degC" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+BO_ 1536 LoggerAccel: 8 LOGGER
+ SG_ AccelX : 0|16@1- (0.001,0) [-32.768|32.767] "g" ECU
+ SG_ AccelY : 16|16@1- (0.001,0) [-32.768|32.767] "g" ECU
+ SG_ AccelZ : 32|16@1- (0.001,0) [-32.768|32.767] "g" ECU
+
+BO_ 1537 LoggerGyro: 8 LOGGER
+ SG_ RateX : 0|16@1- (0.1,0) [-3276.8|3276.7] "deg/s" ECU
+ SG_ RateY : 16|16@1- (0.1,0) [-3276.8|3276.7] "deg/s" ECU
+ SG_ RateZ : 32|16@1- (0.1,0) [-3276.8|3276.7] "deg/s" ECU
+
+BO_ 1792 KeypadButtons: 8 KEYPAD
+ SG_ Buttons : 0|8@1+ (1,0) [0|255] "" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+
+CM_ "Exige S1 project CAN bus, 1 Mbit/s. Follows the CAN message table of the project. rusEFI broadcast 0x200-0x20B: firmware/controllers/can/rusEFI_CAN_verbose.dbc. Wideband controllers 0x190+ and tuning 0x710/0x720 use rusEFI formats.";
+CM_ BO_ 256 "50 Hz. A frozen counter or no frame for 100 ms: the PDM applies its fallback states.";
+CM_ SG_ 256 FuelPumpCommand "255 = no command, the PDM keeps its fallback for this output.";
+CM_ SG_ 256 Fan1Command "255 = no command, the PDM keeps its fallback for this output.";
+CM_ SG_ 256 Fan2Command "255 = no command, the PDM keeps its fallback for this output.";
+CM_ SG_ 256 WaterPumpCommand "255 = no command, the PDM keeps its fallback for this output.";
+CM_ BO_ 768 "100 Hz, timeout 50 ms.";
+CM_ BO_ 769 "100 Hz, timeout 50 ms.";
+CM_ BO_ 770 "50 Hz, timeout 100 ms.";
+CM_ SG_ 770 WheelSlip "Driven against undriven wheels. rusEFI WheelSlipRatio = 1 + WheelSlip / 100.";
+CM_ BO_ 1024 "50 Hz, timeout 100 ms. ECU fallback: board baro, then 101.3 kPa.";
+CM_ BO_ 1025 "10 Hz, timeout 500 ms.";
+CM_ BO_ 1026 "10 Hz, timeout 500 ms. Alert only.";
+CM_ BO_ 1027 "20 Hz, timeout 250 ms. No counter: all 8 bytes carry data.";
+CM_ BO_ 1028 "20 Hz, timeout 250 ms.";
+CM_ BO_ 1280 "10 Hz.";
+CM_ BO_ 1281 "10 Hz. Output 9 carries the water pump total (outputs 9 + 10).";
+CM_ BO_ 1282 "10 Hz. The ECU limits rpm while CoolantLevelLow is set.";
+CM_ BO_ 1536 "100 Hz.";
+CM_ BO_ 1537 "100 Hz.";
+CM_ BO_ 1792 "20 Hz, timeout 250 ms: buttons released.";
+
+VAL_ 1282 PdmState 0 "Ignition off" 1 "Waiting for ECU" 2 "Normal" 3 "Fallback" ;
