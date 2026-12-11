@@ -59,6 +59,15 @@ local function isFresh(id, data)
 	return true
 end
 
+-- Etat du PDM (message 0x502). Garde la derniere valeur recue : si le PDM se
+-- tait, une alerte deja levee reste levee.
+pdmStatus = { coolantLow = false, inertiaTripped = false }
+
+-- Vrai si le bit (0 = poids faible) de l'octet est a 1
+local function bit(byte, index)
+	return math.floor(byte / 2 ^ index) % 2 == 1
+end
+
 local handlers = {
 	-- Module d'entrees moteur, 50 Hz
 	[0x400] = function(data)
@@ -85,6 +94,12 @@ local handlers = {
 		-- rusEFI attend un rapport roues motrices / roues libres : 1 = pas de patinage
 		wheelSlip:set(1 + s16(data, 3, 0.01) / 100)
 	end,
+	-- PDM, etat : octet 3 (data[4]) bit 5 coupe-circuit a inertie declenche,
+	-- bit 6 niveau d'eau bas
+	[0x502] = function(data)
+		pdmStatus.inertiaTripped = bit(data[4], 5)
+		pdmStatus.coolantLow = bit(data[4], 6)
+	end,
 }
 
 -- Messages sans compteur (8 octets de donnees)
@@ -106,3 +121,4 @@ canRxAdd(0x400)
 canRxAdd(0x401)
 canRxAdd(0x403)
 canRxAdd(0x404)
+canRxAdd(0x502)

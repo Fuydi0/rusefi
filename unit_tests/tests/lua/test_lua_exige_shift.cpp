@@ -1,6 +1,6 @@
 /*
  * Exige S1 project: checks the gear lever, automatic rev-matching and flat-shift script,
- * and that all project ECU scripts load together as one Lua script.
+ * the low coolant rpm limit, and that all project ECU scripts load together as one Lua script.
  */
 
 #include "pch.h"
@@ -42,6 +42,10 @@ end
 torqueReduction = false
 function setTorqueReductionState(value)
 	torqueReduction = value
+end
+fuelDisabled = false
+function setFuelDisabled(value)
+	fuelDisabled = value
 end
 function setTickRate(hz)
 end
@@ -151,22 +155,86 @@ function testFunc()
 end
 )";
 
+static const char* protectChecks = R"(
+-- PDM status frame: byte 3 holds the flags, byte 7 the counter
+local counter = 0
+local function pdmStatusFrame(flags)
+	counter = counter + 1
+	onCanRx(0, 0x502, 8, { 0, 0, 0, flags, 0, 0, 0, counter })
+end
+
+function testFunc()
+	sensors.RPM = 6000
+
+	-- Coolant level fine: no cut at any speed
+	pdmStatusFrame(0)
+	onTick()
+	if fuelDisabled then
+		return 1
+	end
+
+	-- Low coolant (bit 6) above the limit: fuel cut
+	pdmStatusFrame(64)
+	onTick()
+	if not fuelDisabled or not pdmStatus.coolantLow then
+		return 2
+	end
+
+	-- Just under the limit: still cut, inside the hysteresis
+	sensors.RPM = 4400
+	onTick()
+	if not fuelDisabled then
+		return 3
+	end
+
+	-- Below limit minus hysteresis: fuel back
+	sensors.RPM = 4200
+	onTick()
+	if fuelDisabled then
+		return 4
+	end
+
+	-- Inertia switch (bit 5) is decoded, coolant still low
+	pdmStatusFrame(96)
+	if not pdmStatus.inertiaTripped or not pdmStatus.coolantLow then
+		return 5
+	end
+
+	-- Level back to normal: limit released even at high speed
+	sensors.RPM = 6000
+	pdmStatusFrame(0)
+	onTick()
+	if fuelDisabled then
+		return 6
+	end
+
+	return 0
+end
+)";
+
+static std::string allEcuScripts() {
+	return readExigeFile("ecu_can_rx.lua")
+		+ readExigeFile("ecu_pdm_tx.lua")
+		+ readExigeFile("ecu_shift.lua")
+		+ readExigeFile("ecu_protect.lua")
+		+ readExigeFile("ecu_main.lua");
+}
+
 TEST(LuaExige, AllEcuScriptsLoadTogether) {
 	// Lua sensors refuse a type that already has a sensor or a mock value
 	Sensor::resetRegistry();
 
-	std::string full = std::string(shiftStubs)
-		+ readExigeFile("ecu_can_rx.lua")
-		+ readExigeFile("ecu_pdm_tx.lua")
-		+ readExigeFile("ecu_shift.lua")
-		+ readExigeFile("ecu_main.lua")
-		+ mainChecks;
+	std::string full = std::string(shiftStubs) + allEcuScripts() + mainChecks;
 	EXPECT_EQ(testLuaReturnsNumber(full.c_str()), 50);
 
 	// The tune stores the script in a fixed-size field: super-uaEFI sets LUA_SCRIPT_SIZE to 25000
-	size_t scriptSize = readExigeFile("ecu_can_rx.lua").size()
-		+ readExigeFile("ecu_pdm_tx.lua").size()
-		+ readExigeFile("ecu_shift.lua").size()
-		+ readExigeFile("ecu_main.lua").size();
-	EXPECT_LT(scriptSize, 25000u);
+	EXPECT_LT(allEcuScripts().size(), 25000u);
+}
+
+TEST(LuaExige, LowCoolantLimitsRpm) {
+	// Lua sensors refuse a type that already has a sensor or a mock value
+	Sensor::resetRegistry();
+
+	std::string full = std::string(shiftStubs) + allEcuScripts() + protectChecks;
+	EXPECT_EQ(testLuaReturnsNumber(full.c_str()), 0);
 }
