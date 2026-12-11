@@ -3,6 +3,22 @@
 #include "alphan_airmass.h"
 #include "fuel_math.h"
 
+float AlphaNAirmass::getReferencePressure() {
+	if (!engineConfiguration->alphaNUseAirboxPressure) {
+		return STD_ATMOSPHERE;
+	}
+
+	// Individual throttle bodies breathe from the airbox: a ram-air scoop raises its pressure
+	// with vehicle speed, and the cylinder filling rises with it. If the airbox value is lost
+	// (for example the CAN message stops), ambient pressure is the closest fallback.
+	auto airbox = Sensor::get(SensorType::AirboxPressure);
+	if (airbox.Valid) {
+		return airbox.Value;
+	}
+
+	return Sensor::get(SensorType::BarometricPressure).value_or(STD_ATMOSPHERE);
+}
+
 AirmassResult AlphaNAirmass::getAirmass(float rpm, bool postState) {
 	auto tps = Sensor::get(SensorType::Tps1);
 
@@ -22,10 +38,9 @@ AirmassResult AlphaNAirmass::getAirmass(float rpm, bool postState) {
 
 	float iatK = iat + 273/* todo reuse C_K_OFFSET which would require adjusting unit tests*/;
 
-	// TODO: should this be barometric pressure and/or temperature compensated?
 	mass_t airmass = getAirmassImpl(
 		ve,
-		STD_ATMOSPHERE,
+		getReferencePressure(),
 		iatK
 	);
 

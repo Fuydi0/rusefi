@@ -7,4 +7,7 @@ public:
 	explicit AlphaNAirmass(const ValueProvider3D& veTable) : SpeedDensityBase(veTable) {}
 
 	AirmassResult getAirmass(float rpm, bool postState) override;
+
+	// Pressure the VE table is referenced to, in kPa
+	static float getReferencePressure();
 };

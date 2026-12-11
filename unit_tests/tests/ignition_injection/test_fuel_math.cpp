@@ -114,6 +114,43 @@ TEST(AirmassModes, AlphaNUseIat) {
 	EXPECT_NEAR(dut.getAirmass(1200, false).CylinderAirmass, expectedAirmassHot, EPS4D);
 }
 
+TEST(AirmassModes, AlphaNUseAirboxPressure) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	// 4 cylinder 4 liter = easy math
+	engineConfiguration->displacement = 4.0f;
+	engineConfiguration->cylindersCount = 4;
+
+	StrictMock<MockVp3d> veTable;
+
+	EXPECT_CALL(veTable, getValue(1200, FloatNear(0.71f, EPS4D)))
+		.WillRepeatedly(Return(35.0f));
+
+	AlphaNAirmass dut(veTable);
+
+	Sensor::setMockValue(SensorType::Tps1, 0.71f);
+	Sensor::setMockValue(SensorType::AirboxPressure, 110);
+	Sensor::setMockValue(SensorType::BarometricPressure, 95);
+
+	// Mass of 1 liter of air * VE, at standard atmosphere
+	mass_t expectedAirmass = 1.2047f * 0.35f;
+
+	// Disabled: the airbox and baro sensors are ignored
+	EXPECT_NEAR(dut.getAirmass(1200, false).CylinderAirmass, expectedAirmass, EPS4D);
+
+	engineConfiguration->alphaNUseAirboxPressure = true;
+
+	// Ram air raises airbox pressure, and airmass with it
+	EXPECT_NEAR(dut.getAirmass(1200, false).CylinderAirmass, expectedAirmass * 110 / STD_ATMOSPHERE, EPS4D);
+
+	// Airbox value lost (CAN timeout): fall back to barometric pressure
+	Sensor::resetMockValue(SensorType::AirboxPressure);
+	EXPECT_NEAR(dut.getAirmass(1200, false).CylinderAirmass, expectedAirmass * 95 / STD_ATMOSPHERE, EPS4D);
+
+	// Both lost: fall back to standard atmosphere
+	Sensor::resetMockValue(SensorType::BarometricPressure);
+	EXPECT_NEAR(dut.getAirmass(1200, false).CylinderAirmass, expectedAirmass, EPS4D);
+}
+
 TEST(AirmassModes, AlphaNFailedTps) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 

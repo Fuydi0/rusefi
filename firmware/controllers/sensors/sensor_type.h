@@ -175,6 +175,10 @@ enum class SensorType : unsigned char {
 
 	// Preserve existing numeric sensor IDs: append new types above PlaceholderLast.
 
+	// Absolute pressure in the airbox, upstream of individual throttle bodies (kPa).
+	// Usually published by another module over CAN and registered from Lua.
+	AirboxPressure,
+
 	// Leave me at the end!
 	PlaceholderLast,
 };

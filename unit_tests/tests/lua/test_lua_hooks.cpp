@@ -603,6 +603,25 @@ TEST(LuaHooks, LuaSensor) {
 	EXPECT_FALSE(Sensor::hasSensor(SensorType::Clt));
 }
 
+static const char* airboxSensorTest = R"(
+function testFunc()
+	-- A value received over CAN, published for the Alpha-N airmass model
+	local airbox = Sensor.new("AirboxPressure")
+	airbox:set(108.5)
+	if getSensor("AirboxPressure") ~= 108.5 then
+		return 1
+	end
+	return 0
+end
+)";
+
+TEST(LuaHooks, LuaSensorAirboxPressure) {
+	Sensor::resetRegistry();
+
+	EXPECT_EQ(testLuaReturnsNumber(airboxSensorTest), 0);
+	EXPECT_FALSE(Sensor::hasSensor(SensorType::AirboxPressure));
+}
+
 static const char* pidTest = R"(
 function testFunc()
 	local pid = Pid.new(0.5, 0, 0, -10, 10)

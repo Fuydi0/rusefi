@@ -17,6 +17,8 @@ const char *getSensorType(SensorType value) {
 			return "AcceleratorPedalSecondary";
 		case SensorType::AcceleratorPedalUnfiltered:
 			return "AcceleratorPedalUnfiltered";
+		case SensorType::AirboxPressure:
+			return "AirboxPressure";
 		case SensorType::AmbientTemperature:
 			return "AmbientTemperature";
 		case SensorType::AuxAnalog1:
