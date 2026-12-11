@@ -11,7 +11,14 @@ scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
   de rusEFI (mode « PWM pressure control », sans sortie affectée sur la carte).
   Testé par `unit_tests/tests/lua/test_lua_exige_pdm.cpp`.
 
-Le script Lua de l'ECU est la mise bout à bout de ces fichiers, dans cet ordre.
+- `lua/ecu_shift.lua` : levier de vitesses 2 axes, talon-pointe automatique
+  et coupure au passage montant. Testé par
+  `unit_tests/tests/lua/test_lua_exige_shift.cpp`.
+- `lua/ecu_main.lua` : boucle principale (`onTick`), qui appelle les autres
+  parties à leur fréquence.
+
+Le script Lua de l'ECU est la mise bout à bout de ces fichiers, dans cet ordre,
+`ecu_main.lua` en dernier.
 
 Le firmware rusEFI ne charge pas la bibliothèque de base de Lua : `pcall`,
 `pairs` et `ipairs` ne sont pas disponibles dans les scripts.

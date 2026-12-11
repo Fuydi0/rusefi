@@ -1,0 +1,165 @@
+/*
+ * Exige S1 project: checks the gear lever, automatic rev-matching and flat-shift script,
+ * and that all project ECU scripts load together as one Lua script.
+ */
+
+#include "pch.h"
+#include "rusefi_lua.h"
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+static std::string readExigeFile(const char* name) {
+	// __FILE__ is relative to the unit_tests folder, which is also where the test binary runs
+	auto path = std::filesystem::path(__FILE__).parent_path() / "../../../exige/lua" / name;
+	std::ifstream in(path);
+	std::stringstream content;
+	content << in.rdbuf();
+	return content.str();
+}
+
+// Stand-ins for firmware hooks that unit tests do not provide, with values the checks control
+static const char* shiftStubs = R"(
+sensors = { AuxLinear1 = 50, AuxLinear2 = 90, RPM = 5000, AcceleratorPedal = 0 }
+function getSensor(name)
+	return sensors[name]
+end
+outputs = { clutchDownState = 1, isFuelPumpOn = 0, fuelPumpDuty = 0 }
+function getOutput(name)
+	return outputs[name]
+end
+function findSetting(name, default)
+	return default
+end
+function findCurveIndex(name)
+	return nil
+end
+etbAdd = 0
+function setEtbAdd(value)
+	etbAdd = value
+end
+torqueReduction = false
+function setTorqueReductionState(value)
+	torqueReduction = value
+end
+function setTickRate(hz)
+end
+function canRxAdd(id)
+end
+sent = 0
+function txCan(bus, id, ext, data)
+	sent = sent + 1
+end
+)";
+
+static const char* shiftChecks = R"(
+local function near(value, expected)
+	return math.abs(value - expected) < 0.01
+end
+
+local function setLever(sel, eng)
+	sensors.AuxLinear1 = sel
+	sensors.AuxLinear2 = eng
+end
+
+function testFunc()
+	-- Gate decoding
+	setLever(10, 90) if decodeLever() ~= 1 then return 1 end
+	setLever(10, 10) if decodeLever() ~= 2 then return 2 end
+	setLever(50, 90) if decodeLever() ~= 3 then return 3 end
+	setLever(50, 10) if decodeLever() ~= 4 then return 4 end
+	setLever(90, 90) if decodeLever() ~= 5 then return 5 end
+	setLever(90, 10) if decodeLever() ~= -1 then return 6 end
+	setLever(50, 50) if decodeLever() ~= 0 then return 7 end
+
+	-- Downshift 3 -> 2 at 5000 rpm, clutch down, braking (pedal released)
+	setLever(50, 90) sensors.RPM = 5000 updateShift()
+	setLever(50, 50) updateShift()
+	if torqueReduction then return 10 end
+	setLever(10, 50) updateShift()
+	setLever(10, 10) sensors.RPM = 4000 updateShift()
+	-- Target 5000 * 1.84 / 1.31 = 7023 rpm: gap 3023 rpm -> 30.2 %, capped at 30 %
+	if not near(etbAdd, 30) then return 11 end
+	sensors.RPM = 6900 updateShift()
+	if not near(etbAdd, (5000 * 1.84 / 1.31 - 6900) / 100) then return 12 end
+	sensors.RPM = 7100 updateShift()
+	if etbAdd ~= 0 then return 13 end
+
+	-- Clutch released during the blip ends it
+	setLever(50, 90) sensors.RPM = 5000 updateShift()
+	setLever(50, 50) updateShift()
+	setLever(10, 10) sensors.RPM = 4000 updateShift()
+	if etbAdd <= 0 then return 14 end
+	outputs.clutchDownState = 0 updateShift()
+	if etbAdd ~= 0 then return 15 end
+
+	-- Driver blipping himself: no automatic blip
+	outputs.clutchDownState = 1
+	setLever(50, 90) sensors.RPM = 5000 updateShift()
+	setLever(50, 50) sensors.AcceleratorPedal = 40 updateShift()
+	setLever(10, 10) sensors.RPM = 4000 updateShift()
+	if etbAdd ~= 0 then return 16 end
+	sensors.AcceleratorPedal = 0
+
+	-- Blip stops after BlipTicks (50) even if the target is never reached
+	setLever(50, 90) sensors.RPM = 5000 updateShift()
+	setLever(50, 50) updateShift()
+	setLever(10, 10) sensors.RPM = 4000
+	for i = 1, 50 do
+		updateShift()
+	end
+	if etbAdd ~= 0 then return 17 end
+
+	-- Upshift 2 -> 3, clutch up, pedal floored: cut while in neutral
+	outputs.clutchDownState = 0
+	sensors.AcceleratorPedal = 90
+	setLever(10, 10) updateShift()
+	setLever(10, 50) updateShift()
+	if not torqueReduction then return 20 end
+	setLever(50, 50) updateShift()
+	if not torqueReduction then return 21 end
+	setLever(50, 90) updateShift()
+	if torqueReduction then return 22 end
+	if etbAdd ~= 0 then return 23 end
+
+	-- Lever sensor lost: cut released
+	setLever(50, 50) updateShift()
+	if not torqueReduction then return 24 end
+	sensors.AuxLinear1 = nil updateShift()
+	if torqueReduction then return 25 end
+
+	return 0
+end
+)";
+
+TEST(LuaExige, ShiftScriptRevMatchesAndCuts) {
+	std::string script = readExigeFile("ecu_shift.lua");
+	ASSERT_FALSE(script.empty()) << "exige/lua/ecu_shift.lua not found";
+
+	std::string full = std::string(shiftStubs) + script + shiftChecks;
+	EXPECT_EQ(testLuaReturnsNumber(full.c_str()), 0);
+}
+
+static const char* mainChecks = R"(
+function testFunc()
+	-- 100 ticks = one second: the PDM command goes out 50 times
+	for i = 1, 100 do
+		onTick()
+	end
+	return sent
+end
+)";
+
+TEST(LuaExige, AllEcuScriptsLoadTogether) {
+	// Lua sensors refuse a type that already has a sensor or a mock value
+	Sensor::resetRegistry();
+
+	std::string full = std::string(shiftStubs)
+		+ readExigeFile("ecu_can_rx.lua")
+		+ readExigeFile("ecu_pdm_tx.lua")
+		+ readExigeFile("ecu_shift.lua")
+		+ readExigeFile("ecu_main.lua")
+		+ mainChecks;
+	EXPECT_EQ(testLuaReturnsNumber(full.c_str()), 50);
+}

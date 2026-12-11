@@ -20,8 +20,6 @@
 local PDM_COMMAND_ID = 0x100
 local NO_COMMAND = 255
 
-setTickRate(50)
-
 local fanCurve = findCurveIndex("FanDuty")
 local fan2Curve = findCurveIndex("Fan2Duty")
 local waterPumpCurve = findCurveIndex("WaterPumpDuty")
@@ -86,6 +84,7 @@ function buildPdmCommand()
 	}
 end
 
-function onTick()
+-- Appelee 50 fois par seconde par ecu_main.lua
+function sendPdmCommand()
 	txCan(1, PDM_COMMAND_ID, 0, buildPdmCommand())
 end
