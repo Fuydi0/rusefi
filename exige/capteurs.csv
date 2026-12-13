@@ -2,8 +2,8 @@ Capteur,Boîtier,Entrée,Message CAN,Signaux DBC,Pourquoi là
 Vilebrequin (Bosch HA-P),ECU,Hall 1,,,Base de l'allumage et de l'injection
 Arbre à cames,ECU,Hall 2,,,Phase du cycle
 "Cliquetis, 2 capteurs",ECU,Entrée cliquetis,,,Écoute à chaque combustion. La carte n'a qu'une entrée cliquetis : branchement des deux capteurs à régler avec le fil Firmware
-"Papillons, pistes 1 et 2",ECU,"TPS1, TPS2",,,Asservissement et sécurité des papillons
-"Pédale, pistes 1 et 2",ECU,"PPS1, PPS2",,,Sécurité des papillons
+"Papillons, pistes 1 et 2",ECU,"TPS1, TPS2",,,"Asservissement et sécurité des papillons ; piste 1 sur le 5 V de l'ECU, piste 2 sur le 5 V capteurs B du BCM, qui la lit aussi en dérivation (corrections 1.9 et D2)"
+"Pédale, pistes 1 et 2",ECU,"PPS1, PPS2",,,"Sécurité des papillons ; piste 1 sur le 5 V de l'ECU, piste 2 sur le 5 V capteurs B du BCM, qui la lit aussi en dérivation (corrections 1.9 et D2)"
 Pression d'admission,ECU,MAP,,,"Charge du moteur, lue à angle fixe, mélangée à l'Alpha-N au ralenti et en petite charge ; piquage existant sur le tube d'équilibrage de la rampe S1000RR génération 2"
 Température d'air d'admission,ECU,IAT,,,Calcul de l'injection
 "Température d'eau, sortie de culasse",ECU,CLT,,,"Calcul de l'injection, protection"
