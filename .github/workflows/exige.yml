@@ -1,0 +1,29 @@
+name: Exige - liste des capteurs, DBC et scripts
+
+# Correction 1.8 des audits : la liste maîtresse des capteurs (exige/capteurs.csv,
+# copie du tableau Répartition du pilotage), le DBC du projet et les scripts Lua
+# de l'ECU doivent dire la même chose.
+
+on:
+  push:
+    paths:
+      - 'exige/**'
+      - '.github/workflows/exige.yml'
+  pull_request:
+    paths:
+      - 'exige/**'
+      - '.github/workflows/exige.yml'
+  workflow_dispatch:
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: exige
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install cantools
+      - run: python3 exige/tests/verifier.py

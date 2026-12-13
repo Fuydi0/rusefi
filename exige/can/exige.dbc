@@ -70,6 +70,10 @@ BO_ 1028 EngineInputsEgtCollector: 8 ENGINE_INPUTS
  SG_ Egt5 : 0|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
+BO_ 1029 EngineInputsBackPressure: 8 ENGINE_INPUTS
+ SG_ ExhaustBackPressure : 0|16@1+ (0.01,0) [0|655.35] "kPa" LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" LOGGER
+
 BO_ 1280 PdmCurrentsLow: 8 PDM
  SG_ Out1Current : 0|8@1+ (0.1,0) [0|25.5] "A" LOGGER
  SG_ Out2Current : 8|8@1+ (0.1,0) [0|25.5] "A" LOGGER
@@ -113,6 +117,21 @@ BO_ 1537 LoggerGyro: 8 LOGGER
  SG_ RateY : 16|16@1- (0.1,0) [-3276.8|3276.7] "deg/s" ECU
  SG_ RateZ : 32|16@1- (0.1,0) [-3276.8|3276.7] "deg/s" ECU
 
+BO_ 1538 LoggerGpsPosition: 8 LOGGER
+ SG_ Latitude : 0|32@1- (1E-007,0) [-90|90] "deg" ECU
+ SG_ Longitude : 32|32@1- (1E-007,0) [-180|180] "deg" ECU
+
+BO_ 1539 LoggerGpsMotion: 8 LOGGER
+ SG_ GpsSpeed : 0|16@1+ (0.01,0) [0|655.35] "km/h" ECU
+ SG_ GpsHeading : 16|16@1+ (0.01,0) [0|359.99] "deg" ECU
+ SG_ GpsFixQuality : 32|8@1+ (1,0) [0|3] "" ECU
+ SG_ GpsSatellites : 40|8@1+ (1,0) [0|255] "" ECU
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU
+
+BO_ 1540 LoggerFuelLevel: 8 LOGGER
+ SG_ FuelLevel : 0|16@1+ (0.01,0) [0|100] "%" ECU
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU
+
 BO_ 1541 LoggerStatus: 8 LOGGER
  SG_ Recording : 0|1@1+ (1,0) [0|1] "" ECU,PDM
  SG_ FilesClosed : 1|1@1+ (1,0) [0|1] "" PDM
@@ -141,6 +160,7 @@ CM_ BO_ 1025 "10 Hz, timeout 500 ms.";
 CM_ BO_ 1026 "10 Hz, timeout 500 ms. Alert only.";
 CM_ BO_ 1027 "20 Hz, timeout 250 ms. No counter: all 8 bytes carry data.";
 CM_ BO_ 1028 "20 Hz, timeout 250 ms.";
+CM_ BO_ 1029 "20 Hz, timeout 250 ms. Bench only: exhaust backpressure sensor on AN6 of the engine inputs board.";
 CM_ BO_ 1280 "10 Hz.";
 CM_ BO_ 1281 "10 Hz. Output 9 carries the water pump total (outputs 9 + 10).";
 CM_ BO_ 1282 "10 Hz. The ECU limits rpm while CoolantLevelLow is set.";
@@ -148,7 +168,11 @@ CM_ SG_ 1282 AfterRunActive "The PDM holds the ECU, water pump and fans after th
 CM_ SG_ 1282 ThrottleCutLatched "The throttle monitor wire cut injectors and coils; latched until the next key cycle.";
 CM_ BO_ 1536 "100 Hz.";
 CM_ BO_ 1537 "100 Hz.";
+CM_ BO_ 1538 "25 Hz. No counter: all 8 bytes carry data. Sent just before 0x603, same fix.";
+CM_ BO_ 1539 "25 Hz, timeout 200 ms.";
+CM_ BO_ 1540 "1 Hz, timeout 4 s. Original tank float, calibrated in the logger.";
 CM_ BO_ 1541 "10 Hz. After the key is switched off the logger closes its files and sets FilesClosed; the PDM then cuts output 6, or 30 s after the end of the after-run at the latest.";
 CM_ BO_ 1792 "20 Hz, timeout 250 ms: buttons released.";
 
 VAL_ 1282 PdmState 0 "Ignition off" 1 "Waiting for ECU" 2 "Normal" 3 "Fallback" ;
+VAL_ 1539 GpsFixQuality 0 "No fix" 1 "2D" 2 "3D" 3 "3D differential" ;

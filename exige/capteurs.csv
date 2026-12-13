@@ -1,0 +1,42 @@
+Capteur,Boîtier,Entrée,Message CAN,Signaux DBC,Pourquoi là
+Vilebrequin (Bosch HA-P),ECU,Hall 1,,,Base de l'allumage et de l'injection
+Arbre à cames,ECU,Hall 2,,,Phase du cycle
+"Cliquetis, 2 capteurs",ECU,Entrée cliquetis,,,Écoute à chaque combustion. La carte n'a qu'une entrée cliquetis : branchement des deux capteurs à régler avec le fil Firmware
+"Papillons, pistes 1 et 2",ECU,"TPS1, TPS2",,,Asservissement et sécurité des papillons
+"Pédale, pistes 1 et 2",ECU,"PPS1, PPS2",,,Sécurité des papillons
+Pression d'admission,ECU,MAP,,,"Charge du moteur, lue à angle fixe, mélangée à l'Alpha-N au ralenti et en petite charge ; piquage existant sur le tube d'équilibrage de la rampe S1000RR génération 2"
+Température d'air d'admission,ECU,IAT,,,Calcul de l'injection
+"Température d'eau, sortie de culasse",ECU,CLT,,,"Calcul de l'injection, protection"
+Pression d'essence,ECU,AIN 1,,,"Boucle fermée de la pompe, correction des injecteurs"
+Pression d'huile,ECU,AIN 2,,,Protection : coupure moteur sans attendre le CAN
+"Levier de vitesses, 2 axes",ECU,"Bouton 1, bouton 2",,,Talon-pointe automatique : le coup de gaz doit partir sans délai
+Teneur en éthanol,ECU,Flex,,,Entrée fréquence dédiée
+"Richesse, sonde fixe et sonde de calibration",ECU,Contrôleurs LSU 1 et 2,,,Contrôleurs intégrés à la carte
+Contact de frein,ECU,Entrée tout ou rien,,,Sécurité des papillons
+Contact d'embrayage,ECU,Hall 3 (libre : une seule came),,,"Départ, passage à la volée"
+Pression atmosphérique,ECU,Capteur de la carte,,,Intégré
+Température d'essence,Module d'entrées moteur,AN3 (sonde NTC),0x401,FuelTemperature,Lente ; même boîtier que la pression d'essence
+Température d'huile,Module d'entrées moteur,AN4 (sonde NTC),0x401,OilTemperature,Lente
+Pression d'eau,Module d'entrées moteur,AN1,0x402,CoolantPressure,Lente
+"Température d'eau, retour du radiateur",Module d'entrées moteur,AN7 (sonde NTC),0x401,CoolantReturnTemperature,Lente ; sert à la régulation de la pompe à eau
+Pression du carter,Module d'entrées moteur,AN2,0x400,CrankcasePressure,Surveillance
+Température d'air extérieur,Module d'entrées moteur,AN8 (sonde NTC),0x402,AmbientTemperature,Diagnostic
+Position de l'admission variable,Module d'entrées moteur,AN9,0x400,DisaPosition,Contrôle du servomoteur DISA
+Température d'huile de boîte (option),Module d'entrées moteur,AN10 (sonde NTC),0x402,GearboxOilTemperature,Surveillance en piste
+Pression dans la boîte à air,Module d'entrées moteur,AN5,0x400,AirboxPressure,Lente ; l'écope fait monter la pression avec la vitesse
+Contre-pression d'échappement (banc),Module d'entrées moteur,AN6,0x405,ExhaustBackPressure,"Au banc seulement, pour régler l'échappement"
+"Températures d'échappement, 5",Module d'entrées moteur,Thermocouples TC1 à TC5,"0x403, 0x404","Egt1, Egt2, Egt3, Egt4, Egt5","Lentes ; quatre cylindres et le collecteur, sur la carte CAN commune (8 voies, 5 soudées)"
+Niveau de liquide de refroidissement,PDM,Entrée tout ou rien,0x502,CoolantLevelLow,Le PDM signale le niveau bas ; l'ECU limite le régime à 4 500 tr/min et la pompe à eau continue de tourner (décidé le 11 et le 12 décembre)
+Coupe-circuit à inertie d'origine,PDM,Entrée tout ou rien,0x502,InertiaSwitchTripped,Reste aussi en série sur l'alimentation de la pompe à essence
+Courant de chaque consommateur,PDM,Interne,"0x500, 0x501","Out1Current, Out2Current, Out3Current, Out4Current, Out5Current, Out6Current, Out7Current, Out8Current, Out9Current, Out10Current, Out11Current, Out12Current",Mesuré par chaque sortie
+Tension batterie,PDM et ECU,Interne,0x502,BatteryVoltage,Mesurée par les deux
+"Accélérations et rotations, 6 axes",Enregistreur,IMU soudée sur la carte,"0x600, 0x601","AccelX, AccelY, AccelZ, RateX, RateY, RateZ",Au centre de gravité
+Vitesses des 4 roues,BCM,Fréquence,0x300,"WheelSpeedFL, WheelSpeedFR, WheelSpeedRL, WheelSpeedRR","Patinage, vitesse réelle ; reçues de l'ABS s'il en a"
+Pressions de frein avant et arrière,BCM,"AN1, AN2",0x301,"BrakePressureFront, BrakePressureRear","Freinage du pilote, répartition"
+Position de la pédale d'embrayage,BCM,AN3,0x301,ClutchPosition,Point de patinage pour le départ ; près du pédalier. Le contact reste sur l'ECU
+"Températures des disques, 4 (option)",BCM,AN4 à AN7 (infrarouge),,,Refroidissement des freins ; message à définir si l'option est retenue
+Angle du volant,BCM,Capteur CAN sur le second bus du BCM,0x302,SteeringAngle,Le BCM renvoie l'angle sur le bus principal
+Niveau d'essence (flotteur d'origine),Enregistreur,AN1,0x604,FuelLevel,"Réservoir derrière les sièges, près de l'habitacle"
+GPS rapide,Enregistreur,Série,"0x602, 0x603","Latitude, Longitude, GpsSpeed, GpsHeading, GpsFixQuality, GpsSatellites","Trajectoires, temps au tour"
+"Débattement des amortisseurs, 4 (option)",Enregistreur,AN2 à AN5,,,Séances de réglage ; message à définir si l'option est retenue
+Boutons au volant (option),Bus CAN,Clavier CAN,0x700,Buttons,Se branche sur le bus
