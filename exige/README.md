@@ -26,6 +26,17 @@ scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
   `firmware/controllers/can/rusEFI_CAN_verbose.dbc`. Vérification rapide :
   `python3 -c "import cantools; cantools.database.load_file('exige/can/exige.dbc')"`.
 
+- `capteurs.csv` : copie du tableau « Répartition des capteurs » de l'onglet
+  Architecture électronique du pilotage, qui est la liste maîtresse des capteurs
+  (correction 1.8 des audits). Pour chaque capteur : boîtier qui le lit, entrée,
+  message CAN et signaux du DBC. Toute modification du tableau se reporte ici.
+- `tests/verifier.py` : vérifie que la liste, le DBC et les scripts Lua de l'ECU
+  concordent (capteur lu par un module sans message, signal du DBC sans capteur,
+  octet, échelle ou bit lu par `ecu_can_rx.lua` qui ne correspond pas au DBC,
+  compteur, abonnements `canRxAdd`). Sans dépendance :
+  `python3 exige/tests/verifier.py`. Lancé par `.github/workflows/exige.yml` à
+  chaque envoi qui touche `exige/`.
+
 Le script Lua de l'ECU est la mise bout à bout de ces fichiers, dans cet ordre,
 `ecu_main.lua` en dernier.
 
