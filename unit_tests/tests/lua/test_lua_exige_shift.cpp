@@ -147,7 +147,8 @@ TEST(LuaExige, ShiftScriptRevMatchesAndCuts) {
 
 static const char* mainChecks = R"(
 function testFunc()
-	-- 100 ticks = one second: the PDM command goes out 50 times
+	-- 100 ticks = one second: the PDM command goes out 50 times and the
+	-- module chassis command (0x101, ecu_abs.lua) 100 times
 	for i = 1, 100 do
 		onTick()
 	end
@@ -217,6 +218,7 @@ static std::string allEcuScripts() {
 		+ readExigeFile("ecu_pdm_tx.lua")
 		+ readExigeFile("ecu_shift.lua")
 		+ readExigeFile("ecu_protect.lua")
+		+ readExigeFile("ecu_abs.lua")
 		+ readExigeFile("ecu_main.lua");
 }
 
@@ -225,7 +227,7 @@ TEST(LuaExige, AllEcuScriptsLoadTogether) {
 	Sensor::resetRegistry();
 
 	std::string full = std::string(shiftStubs) + allEcuScripts() + mainChecks;
-	EXPECT_EQ(testLuaReturnsNumber(full.c_str()), 50);
+	EXPECT_EQ(testLuaReturnsNumber(full.c_str()), 150);
 
 	// The tune stores the script in a fixed-size field: super-uaEFI sets LUA_SCRIPT_SIZE to 25000
 	EXPECT_LT(allEcuScripts().size(), 25000u);

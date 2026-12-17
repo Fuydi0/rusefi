@@ -68,6 +68,10 @@ local function bit(byte, index)
 	return math.floor(byte / 2 ^ index) % 2 == 1
 end
 
+-- Etat du module ABS (message 0x303, relaye par le module chassis). age compte
+-- les pas de 10 ms depuis la derniere trame (ecu_abs.lua l'incremente).
+absStatus = { age = 1000, msrRequest = false, asrRequest = false, msrTarget = 0, asrTarget = 100 }
+
 local handlers = {
 	-- Module d'entrees moteur, 50 Hz
 	[0x400] = function(data)
@@ -94,6 +98,16 @@ local handlers = {
 		-- rusEFI attend un rapport roues motrices / roues libres : 1 = pas de patinage
 		wheelSlip:set(1 + s16(data, 3, 0.01) / 100)
 	end,
+	-- Module chassis, 100 Hz : etat de l'ABS. Octet 0 : bit 2 demande de baisse de
+	-- couple (ASR), bit 3 demande de hausse de couple (MSR). Octets 1 et 2 : cibles
+	-- en % du couple maximal (0,39 % par pas).
+	[0x303] = function(data)
+		absStatus.age = 0
+		absStatus.asrRequest = bit(data[1], 2)
+		absStatus.msrRequest = bit(data[1], 3)
+		absStatus.asrTarget = data[2] * 0.39
+		absStatus.msrTarget = data[3] * 0.39
+	end,
 	-- PDM, etat : octet 3 (data[4]) bit 5 coupe-circuit a inertie declenche,
 	-- bit 6 niveau d'eau bas
 	[0x502] = function(data)
@@ -117,6 +131,7 @@ function onCanRx(bus, id, dlc, data)
 end
 
 canRxAdd(0x302)
+canRxAdd(0x303)
 canRxAdd(0x400)
 canRxAdd(0x401)
 canRxAdd(0x403)

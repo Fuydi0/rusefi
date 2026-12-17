@@ -17,6 +17,12 @@ scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
 - `lua/ecu_protect.lua` : limitation de régime par coupure d'injection quand
   le PDM signale un niveau d'eau bas (message 0x502). Testé par
   `unit_tests/tests/lua/test_lua_exige_shift.cpp`.
+- `lua/ecu_abs.lua` : liaison avec le module ABS (bloc MK60E5, logiciel GT3) par le
+  module châssis : frein moteur (hausse de couple MSR appliquée aux papillons, pied
+  levé), baisse de couple ASR si l'antipatinage du bloc la demande, message 0x101
+  (couple estimé, passage de rapport). Additionne le coup de gaz de `ecu_shift.lua`
+  et le frein moteur dans une seule commande papillon. Testé par `tests/test_abs.py`
+  (Lua 5.4 + cantools) et par le test commun de `test_lua_exige_shift.cpp`.
 - `lua/ecu_main.lua` : boucle principale (`onTick`), qui appelle les autres
   parties à leur fréquence.
 
