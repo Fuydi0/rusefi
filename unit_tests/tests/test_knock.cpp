@@ -295,3 +295,97 @@ TEST(Knock, SparkReportsPhysicalCylinderToKnockSensingIndividualCoils) {
 TEST(Knock, SparkReportsPhysicalCylinderToKnockSensingWastedSpark) {
 	checkKnockCylinderAttribution(IM_WASTED_SPARK);
 }
+
+namespace {
+
+// Four cylinders, 1-3-4-2, 20 degrees of base timing. Knock sensing answers from the test:
+// each spark opens one listening window, and the test decides which level the sensor heard.
+class KnockResponse : public ::testing::Test {
+protected:
+	static constexpr float QUIET = -40;
+	static constexpr float KNOCK = -10;
+
+	EngineTestHelper eth{engine_type_e::TEST_ENGINE};
+	KnockController& knock = *engine->module<KnockController>();
+
+	void SetUp() override {
+		engineConfiguration->cylindersCount = 4;
+		engineConfiguration->firingOrder = FO_1_3_4_2;
+		engineConfiguration->timingMode = TM_DYNAMIC;
+		engineConfiguration->knockRetardAggression = 10;
+		engineConfiguration->knockRetardReapplyRate = 1;
+		engineConfiguration->knockSuppressMinTps = 10;
+		setTable(config->ignitionTable, 20.0f);
+		setTable(config->maxKnockRetardTable, 8.0f);
+		setArrayValues(config->knockBaseNoise, -20);
+
+		Sensor::setMockValue(SensorType::Tps1, 60);
+		Sensor::setMockValue(SensorType::DriverThrottleIntent, 60);
+		setRpm(3000);
+		fast();
+	}
+
+	void setRpm(float rpm) {
+		Sensor::setMockValue(SensorType::Rpm, rpm);
+		engine->rpmCalculator.setRpmValue(rpm);
+	}
+
+	// The two halves of the 200 Hz loop which matter here: knock control, then timing.
+	void fast() {
+		knock.onFastCallback();
+		engine->engineState.periodicFastCallback();
+	}
+
+	// One spark and what the sensor then heard. cylinder is the physical cylinder, from 0.
+	bool fire(uint8_t cylinder, float level) {
+		engine->onSparkFireKnockSense(cylinder, getTimeNowNt());
+		return knock.onKnockSenseCompleted(cylinder, level, getTimeNowNt());
+	}
+
+	float timing(size_t cylinder) {
+		return engine->engineState.timingAdvance[cylinder];
+	}
+};
+
+} // namespace
+
+TEST_F(KnockResponse, OneKnockingCylinderRetardsAllOfThem) {
+	const float before = timing(0);
+
+	EXPECT_TRUE(fire(2, KNOCK));
+	fast();
+
+	for (size_t i = 0; i < 4; i++) {
+		EXPECT_NEAR(before - 4, timing(i), 0.1f) << "cylinder " << i + 1;
+	}
+}
+
+TEST_F(KnockResponse, RecentKnockIndicatorNeverLights) {
+	EXPECT_TRUE(fire(2, KNOCK));
+	fast();
+
+	EXPECT_FALSE(knock.hasKnockRecently);
+}
+
+TEST_F(KnockResponse, LoggedLevelHoldsThePeak) {
+	fire(0, -25);
+	eth.moveTimeForwardMs(20);
+	fire(0, QUIET);
+
+	// the quiet combustion does not appear in the log
+	EXPECT_EQ(-25, knock.m_knockCyl[0]);
+}
+
+TEST_F(KnockResponse, SilentSensorGoesUnnoticed) {
+	const float before = timing(0);
+
+	for (int cycle = 0; cycle < 200; cycle++) {
+		for (uint8_t cylinder : { 0, 2, 3, 1 }) {
+			fire(cylinder, -100);
+		}
+		fast();
+	}
+
+	EXPECT_NEAR(before, timing(0), 0.01f);
+	EXPECT_EQ(0, eth.getWarningCounter());
+}
