@@ -4,10 +4,11 @@ Ce dossier regroupe ce qui est propre à la Lotus Exige S1 à moteur K-Series :
 scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
 
 - `lua/ecu_can_rx.lua` : réception des messages CAN des autres boîtiers
-  (module d'entrées moteur, BCM), selon la table des messages CAN du projet.
+  (module d'entrées moteur, module châssis, PDM), selon la table des messages CAN du projet. Une valeur
+  annoncée invalide (0xFFFF, 0x7FFF) n'est pas publiée : le capteur arrive au bout de son délai de perte.
   Testé par `unit_tests/tests/lua/test_lua_exige_can.cpp`.
 - `lua/ecu_pdm_tx.lua` : commandes envoyées au PDM (pompe à essence,
-  ventilateurs, pompe à eau). La boucle fermée de pression d'essence est celle
+  ventilateurs, pompe à eau, autorisation du démarreur, après-refroidissement). La boucle fermée de pression d'essence est celle
   de rusEFI (mode « PWM pressure control », sans sortie affectée sur la carte).
   Testé par `unit_tests/tests/lua/test_lua_exige_pdm.cpp`.
 
@@ -15,7 +16,10 @@ scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
   et coupure au passage montant. Testé par
   `unit_tests/tests/lua/test_lua_exige_shift.cpp`.
 - `lua/ecu_protect.lua` : limitation de régime par coupure d'injection quand
-  le PDM signale un niveau d'eau bas (message 0x502). Testé par
+  le PDM signale un niveau d'eau bas (message 0x502). Marche dégradée, papillons bornés
+  à 30 % et 4 500 tr/min, si la surveillance des papillons du module châssis (message 0x305)
+  se tait ou s'annonce indisponible, ou si les injecteurs du haut sont en défaut. **Tant que
+  le module châssis n'est pas branché, la voiture reste dans cette marche.** Testé par
   `unit_tests/tests/lua/test_lua_exige_shift.cpp`.
 - `lua/ecu_abs.lua` : liaison avec le module ABS (bloc MK60E5, logiciel GT3) par le
   module châssis : frein moteur (hausse de couple MSR appliquée aux papillons, pied
@@ -36,10 +40,13 @@ scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
   Architecture électronique du pilotage, qui est la liste maîtresse des capteurs
   (correction 1.8 des audits). Pour chaque capteur : boîtier qui le lit, entrée,
   message CAN et signaux du DBC. Toute modification du tableau se reporte ici.
+- `tests/test_ecu.py` : tous les scripts assemblés comme dans la voiture (démarreur,
+  après-refroidissement, marche dégradée, valeurs invalides, taille totale).
 - `tests/verifier.py` : vérifie que la liste, le DBC et les scripts Lua de l'ECU
   concordent (capteur lu par un module sans message, signal du DBC sans capteur,
   octet, échelle ou bit lu par `ecu_can_rx.lua` qui ne correspond pas au DBC,
-  compteur, abonnements `canRxAdd`). Sans dépendance :
+  compteur, abonnements `canRxAdd`, message sans repli écrit : attribut `FallbackIfLost`
+  du DBC). Sans dépendance :
   `python3 exige/tests/verifier.py`. Lancé par `.github/workflows/exige.yml` à
   chaque envoi qui touche `exige/`.
 

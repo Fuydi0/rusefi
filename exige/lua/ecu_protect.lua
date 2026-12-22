@@ -7,23 +7,43 @@
 -- comme le limiteur de rusEFI : couper l'essence plutot que l'etincelle evite
 -- d'envoyer de l'essence imbrulee dans l'echappement.
 --
--- Les 8 reglages de script sont pris par le levier : la limite se change ici.
-local lowCoolantRpm = 4500
+-- Marche degradee (decisions D2 et D5) : la voiture rentre, papillons et regime
+-- limites, dans deux cas :
+--   - la surveillance des papillons se tait depuis 100 ms ou s'annonce indisponible ;
+--   - le PDM signale la rangee du haut des injecteurs en defaut (melange pauvre a
+--     forte charge).
+-- L'ouverture est bornee par ecu_abs.lua, qui tient la commande des papillons.
+--
+-- Les 8 reglages de script sont pris par le levier : les limites se changent ici.
+local limitRpm = 4500
 -- Ecart de reprise, pour ne pas couper et reprendre a chaque tour
-local lowCoolantHysteresis = 200
+local limitHysteresis = 200
 
-local coolantCut = false
+local limpThrottle = 30        -- ouverture maximale en marche degradee (%)
+local monitorTimeoutTicks = 10 -- 0x305 plus vieux que 100 ms : surveillant muet
+
+local rpmCut = false
+
+-- Ouverture maximale permise (%), nil si aucune limite. Lue par ecu_abs.lua.
+throttleCap = nil
 
 function updateProtection()
-	if not pdmStatus.coolantLow then
-		coolantCut = false
+	monitorStatus.age = monitorStatus.age + 1
+	local monitorOk = monitorStatus.age <= monitorTimeoutTicks and monitorStatus.state == 1
+	throttleCap = nil
+	if not monitorOk or pdmStatus.upperInjectorsFault then
+		throttleCap = limpThrottle
+	end
+
+	if throttleCap == nil and not pdmStatus.coolantLow then
+		rpmCut = false
 	else
 		local rpm = getSensor("RPM") or 0
-		if rpm > lowCoolantRpm then
-			coolantCut = true
-		elseif rpm < lowCoolantRpm - lowCoolantHysteresis then
-			coolantCut = false
+		if rpm > limitRpm then
+			rpmCut = true
+		elseif rpm < limitRpm - limitHysteresis then
+			rpmCut = false
 		end
 	end
-	setFuelDisabled(coolantCut)
+	setFuelDisabled(rpmCut)
 end
