@@ -46,33 +46,51 @@ BO_ 1024 EngineInputsFast: 8 ENGINE_INPUTS
  SG_ AirboxPressure : 0|16@1+ (0.01,0) [0|655.35] "kPa" ECU,LOGGER
  SG_ CrankcasePressure : 16|16@1+ (0.01,0) [0|655.35] "kPa" ECU,LOGGER
  SG_ DisaPosition : 32|16@1+ (0.01,0) [0|655.35] "%" ECU,LOGGER
+ SG_ AirboxState : 48|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ CrankcaseState : 50|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ DisaState : 52|2@1+ (1,0) [0|3] "" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
 BO_ 1025 EngineInputsTemps: 8 ENGINE_INPUTS
  SG_ FuelTemperature : 0|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
  SG_ OilTemperature : 16|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
  SG_ CoolantReturnTemperature : 32|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
+ SG_ FuelTempState : 48|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ OilTempState : 50|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ CoolantReturnTempState : 52|2@1+ (1,0) [0|3] "" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
 BO_ 1026 EngineInputsSlow: 8 ENGINE_INPUTS
  SG_ CoolantPressure : 0|16@1+ (0.1,0) [0|6553.5] "kPa" ECU,LOGGER
  SG_ AmbientTemperature : 16|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
  SG_ GearboxOilTemperature : 32|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
+ SG_ CoolantPressureState : 48|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ AmbientTempState : 50|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ GearboxOilTempState : 52|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ SensorSupplyFault : 54|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ BatteryTooLow : 55|1@1+ (1,0) [0|1] "" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
 BO_ 1027 EngineInputsEgt: 8 ENGINE_INPUTS
  SG_ Egt1 : 0|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
  SG_ Egt2 : 16|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
  SG_ Egt3 : 32|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+ SG_ Egt1State : 48|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ Egt2State : 50|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ Egt3State : 52|2@1+ (1,0) [0|3] "" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
 BO_ 1028 EngineInputsEgt4AndCollector: 8 ENGINE_INPUTS
  SG_ Egt4 : 0|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
  SG_ Egt5 : 16|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+ SG_ EngineInputsBoardTemp : 32|16@1- (0.1,0) [-3276.8|3276.7] "degC" ECU,LOGGER
+ SG_ Egt4State : 48|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ Egt5State : 50|2@1+ (1,0) [0|3] "" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
 BO_ 1029 EngineInputsBackPressure: 8 ENGINE_INPUTS
  SG_ ExhaustBackPressure : 0|16@1+ (0.01,0) [0|655.35] "kPa" LOGGER
+ SG_ BackPressureState : 48|2@1+ (1,0) [0|3] "" LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" LOGGER
 
 BO_ 1280 PdmCurrentsLow: 8 PDM
@@ -225,12 +243,14 @@ CM_ SG_ 771 AsrTarget "ABS torque-reduction target, % of maximum engine torque. 
 CM_ SG_ 771 MsrTarget "ABS engine drag-torque control target: torque to add, % of maximum engine torque.";
 CM_ SG_ 771 AbsLinkOk "1 = ABS frames received in the last 100 ms.";
 CM_ BO_ 772 "50 Hz. ABS wheel pressures (whole bar, 255 = invalid), yaw rate and accelerations relayed by the module chassis from 0x5BB, 0x4A8, 0x5A0, 0x1AC.";
-CM_ BO_ 1024 "50 Hz, timeout 100 ms. ECU fallback: board baro, then 101.3 kPa.";
+CM_ BO_ 1024 "50 Hz, timeout 100 ms. ECU fallback: board baro, then 101.3 kPa. The ECU also rejects an airbox pressure more than 8 kPa away from its baro.";
 CM_ BO_ 1025 "10 Hz, timeout 500 ms.";
-CM_ BO_ 1026 "10 Hz, timeout 500 ms. Alert only.";
+CM_ BO_ 1026 "10 Hz, timeout 500 ms. Alert only. CoolantPressure is absolute.";
 CM_ BO_ 1027 "20 Hz, timeout 250 ms. Cylinders 1 to 3. 0xFFFF = thermocouple open.";
-CM_ BO_ 1028 "20 Hz, timeout 250 ms. Cylinder 4 and collector. 0xFFFF = thermocouple open.";
+CM_ BO_ 1028 "20 Hz, timeout 250 ms. Cylinder 4 and collector. 0xFFFF = thermocouple open. Board temperature: cold junction of the thermocouple chips.";
 CM_ BO_ 1029 "20 Hz, timeout 250 ms. Bench only: exhaust backpressure sensor on AN6 of the engine inputs board.";
+CM_ SG_ 1026 SensorSupplyFault "5 V supply of the coolant pressure sensor out of order: that sensor is not measured.";
+CM_ SG_ 1026 BatteryTooLow "Below 11 V the airbox and crankcase sensors (Bosch PSA-N) are out of specification: sent as invalid, for instance while cranking.";
 CM_ BO_ 1280 "10 Hz.";
 CM_ BO_ 1281 "10 Hz. Output 9 carries the water pump total (outputs 9 + 10).";
 CM_ BO_ 1282 "10 Hz. The ECU limits rpm while CoolantLevelLow is set.";
@@ -277,6 +297,21 @@ BA_ "FallbackIfLost" BO_ 1539 "No effect on driving.";
 BA_ "FallbackIfLost" BO_ 1540 "No effect on driving.";
 BA_ "FallbackIfLost" BO_ 1541 "PDM: cuts output 6 at the latest 30 s after the end of the after-run.";
 BA_ "FallbackIfLost" BO_ 1792 "Buttons read as released after 250 ms.";
+VAL_ 1024 AirboxState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1024 CrankcaseState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1024 DisaState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1025 FuelTempState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1025 OilTempState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1025 CoolantReturnTempState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1026 CoolantPressureState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1026 AmbientTempState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1026 GearboxOilTempState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
+VAL_ 1027 Egt1State 0 "Good" 1 "Thermocouple open" 2 "Thermocouple shorted" 3 "No measurement" ;
+VAL_ 1027 Egt2State 0 "Good" 1 "Thermocouple open" 2 "Thermocouple shorted" 3 "No measurement" ;
+VAL_ 1027 Egt3State 0 "Good" 1 "Thermocouple open" 2 "Thermocouple shorted" 3 "No measurement" ;
+VAL_ 1028 Egt4State 0 "Good" 1 "Thermocouple open" 2 "Thermocouple shorted" 3 "No measurement" ;
+VAL_ 1028 Egt5State 0 "Good" 1 "Thermocouple open" 2 "Thermocouple shorted" 3 "No measurement" ;
+VAL_ 1029 BackPressureState 0 "Good" 1 "Too low" 2 "Too high or wire cut" 3 "No measurement" ;
 VAL_ 773 MonitorState 0 "Starting" 1 "Active" 2 "Unavailable" 3 "Cut, latched" ;
 VAL_ 773 MonitorCutCause 0 "None" 1 "Throttle above pedal limit" 2 "Blip too long" 3 "Blip too large" ;
 VAL_ 1283 ResetCause 0 "Unknown" 1 "Power on" 2 "Watchdog" 3 "Software" 4 "Reset pin" 5 "Brown-out" ;
