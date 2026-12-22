@@ -236,6 +236,8 @@ static std::string allEcuScripts() {
 }
 
 TEST(LuaExige, AllEcuScriptsLoadTogether) {
+	// findTableIndex and findSetting read the names stored in the tune
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	// Lua sensors refuse a type that already has a sensor or a mock value
 	Sensor::resetRegistry();
 
@@ -247,6 +249,8 @@ TEST(LuaExige, AllEcuScriptsLoadTogether) {
 }
 
 TEST(LuaExige, LowCoolantLimitsRpm) {
+	// findTableIndex and findSetting read the names stored in the tune
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	// Lua sensors refuse a type that already has a sensor or a mock value
 	Sensor::resetRegistry();
 
