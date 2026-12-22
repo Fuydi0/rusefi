@@ -225,7 +225,7 @@ BO_ 773 ThrottleMonitor: 8 CHASSIS
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
 CM_ "Exige S1 project CAN bus, 1 Mbit/s. Follows the CAN message table of the project. Invalid value (sensor fault at the sender): all ones for an unsigned signal (0xFF, 0xFFFF), 0x7FFF for a signed 16-bit signal, 0x8000 for YawRateAbs. CHASSIS = module chassis (formerly BCM), also the gateway to the ABS module. rusEFI broadcast 0x200-0x20B: firmware/controllers/can/rusEFI_CAN_verbose.dbc. Wideband controllers 0x190+ and tuning 0x710/0x720 use rusEFI formats.";
-CM_ BO_ 256 "50 Hz. A frozen counter or no frame for 100 ms: the PDM applies its fallback states.";
+CM_ BO_ 256 "50 Hz, built by the ECU firmware (exige_pdm.cpp), not by its script. A frozen counter or no frame for 100 ms: the PDM applies its fallback states.";
 CM_ SG_ 256 FuelPumpCommand "255 = no command, the PDM keeps its fallback for this output.";
 CM_ SG_ 256 Fan1Command "255 = no command, the PDM keeps its fallback for this output.";
 CM_ SG_ 256 Fan2Command "255 = no command, the PDM keeps its fallback for this output.";
@@ -234,6 +234,7 @@ CM_ SG_ 256 StartAllowed "Engine stopped and clutch pressed: the PDM may run the
 CM_ SG_ 256 AfterRunRemaining "After-run (correction 1.13): remaining hold time requested after the key is switched off, 0 = no hold. The PDM keeps the ECU, water pump and fans, within its own ceiling (10 min) and battery guard (12.0 V for 10 s).";
 CM_ BO_ 768 "100 Hz, timeout 50 ms. 0xFFFF = that wheel is invalid.";
 CM_ BO_ 769 "100 Hz, timeout 50 ms. 0xFFFF = invalid.";
+CM_ SG_ 769 ClutchPosition "0 % released, 100 % fully pressed. The ECU blips the throttle on a downshift only if its own clutch switch is closed and this position is at least 70 %.";
 CM_ BO_ 770 "50 Hz, timeout 100 ms. Not sent while speed or slip is not reliable. SteeringAngle 0x7FFF = invalid.";
 CM_ SG_ 770 WheelSlip "Driven against undriven wheels. rusEFI WheelSlipRatio = 1 + WheelSlip / 100.";
 CM_ BO_ 257 "100 Hz, timeout 100 ms. Module chassis forwards it to the ABS (engine frames 0x280, gear-shift flag of 0x5BA). Silence: the module chassis stops the engine frames and the ABS drops only its traction control.";
@@ -275,7 +276,7 @@ BA_DEF_DEF_ "FallbackIfLost" "";
 BA_ "FallbackIfLost" BO_ 256 "PDM: fallback state after 100 ms (fuel pump follows the backup wire, fans and water pump at the fallback duty). Vital outputs stay on, driven by the key.";
 BA_ "FallbackIfLost" BO_ 257 "Module chassis: engine frames to the ABS stop, the ABS keeps anti-lock and drops its traction control.";
 BA_ "FallbackIfLost" BO_ 768 "Logger only: gap in the recording.";
-BA_ "FallbackIfLost" BO_ 769 "Logger only: gap in the recording.";
+BA_ "FallbackIfLost" BO_ 769 "ECU: no automatic throttle blip on downshift after 100 ms, the driver blips.";
 BA_ "FallbackIfLost" BO_ 770 "ECU: VehicleSpeed and WheelSlipRatio invalid after 100 ms, traction control off.";
 BA_ "FallbackIfLost" BO_ 771 "ECU: no torque request applied after 100 ms.";
 BA_ "FallbackIfLost" BO_ 772 "Logger only: gap in the recording.";

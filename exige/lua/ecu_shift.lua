@@ -18,11 +18,17 @@
 -- regime au moment de quitter l'ancien rapport x rapport nouveau / rapport ancien.
 -- L'ouverture est proportionnelle a l'ecart de regime, et s'arrete des que le
 -- regime est atteint, que l'embrayage remonte, ou apres un delai maximum.
+-- Ouvrir les papillons embrayage relache pousserait la voiture au freinage : le coup de
+-- gaz demande donc deux avis concordants, le contacteur lu par l'ECU et la position de la
+-- pedale mesuree par le module chassis (message 0x301). L'un manque ou contredit l'autre :
+-- pas de coup de gaz, le pilote le fait lui-meme.
 --
 -- Passage montant sans lever le pied : quand le levier quitte un rapport
 -- embrayage relache et pedale enfoncee, l'ECU demande la coupure breve de
 -- rusEFI (« torque reduction », a regler dans le logiciel de reglage) jusqu'a
--- l'engagement du rapport suivant.
+-- l'engagement du rapport suivant, 0,5 s au plus : rapport manque ou capteur de levier
+-- bloque au point mort, le moteur revient. La coupure suivante attend qu'un rapport ait ete
+-- engage.
 --
 -- Reglages (« script settings » du logiciel de reglage, valeurs par defaut ici) :
 --   LeverSelLow, LeverSelHigh : limites des plans 1-2 / 3-4 / 5-R (%)
@@ -48,6 +54,12 @@ local ratioCurve = findCurveIndex("GearRatio")
 local defaultRatios = { 3.17, 1.84, 1.31, 1.03, 0.77 }
 
 local REVERSE = -1
+
+-- Pas de findSetting libre pour ceux-ci
+local CUT_MAX_TICKS = 50         -- duree maximale de la coupure (pas de 10 ms)
+local CLUTCH_PRESSED = 70        -- pedale d'embrayage enfoncee (%), comme fEmbrayageEnfonce
+                                 -- du module chassis, qui surveille le coup de gaz
+local CLUTCH_TIMEOUT_TICKS = 10  -- 0x301 plus vieux que 100 ms : position inconnue
 
 local function gearRatio(gear)
 	if ratioCurve ~= nil then
@@ -87,10 +99,12 @@ local fromGear = 0
 local rpmAtExit = 0
 local blipTarget = 0
 local blipTicksLeft = 0
-local cutActive = false
+local cutTicksLeft = 0
 
-local function clutchDown()
-	return getOutput("clutchDownState") == 1
+-- Vrai si le contacteur et la position de la pedale disent tous deux « enfonce »
+local function clutchSurelyDown()
+	return inputs.clutchDown and clutchPedal.age <= CLUTCH_TIMEOUT_TICKS
+		and clutchPedal.position ~= nil and clutchPedal.position >= CLUTCH_PRESSED
 end
 
 local function stopBlip()
@@ -101,16 +115,19 @@ local function stopBlip()
 end
 
 local function stopCut()
-	if cutActive then
-		cutActive = false
+	if cutTicksLeft > 0 then
+		cutTicksLeft = 0
 		setTorqueReductionState(false)
 	end
 end
 
 function updateShift()
 	local gear = decodeLever()
-	local rpm = getSensor("RPM") or 0
-	local pedal = getSensor("AcceleratorPedal") or 0
+	local rpm = inputs.rpm or 0
+	-- Pedale d'accelerateur perdue : ni coupure ni coup de gaz
+	local pedal = inputs.pedal
+	local flatFoot = pedal ~= nil and pedal >= shiftCutPedal
+	local footOff = pedal ~= nil and pedal < 5
 
 	if gear == nil then
 		-- Levier illisible : on ne fait rien de plus et on rend la main
@@ -123,18 +140,18 @@ function updateShift()
 		-- Le levier vient de quitter un rapport
 		fromGear = lastGear
 		rpmAtExit = rpm
-		if not clutchDown() and pedal >= shiftCutPedal then
-			cutActive = true
+		if not inputs.clutchDown and flatFoot then
+			cutTicksLeft = CUT_MAX_TICKS
 			setTorqueReductionState(true)
 		end
-	end
-
-	if gear ~= 0 then
+	elseif gear ~= 0 or cutTicksLeft == 1 then
 		stopCut()
+	elseif cutTicksLeft > 0 then
+		cutTicksLeft = cutTicksLeft - 1
 	end
 
 	if gear > 0 and gear ~= lastGear and fromGear > 0 then
-		if gear < fromGear and clutchDown() and pedal < 5 and rpmAtExit > 1500 then
+		if gear < fromGear and clutchSurelyDown() and footOff and rpmAtExit > 1500 then
 			blipTarget = rpmAtExit * gearRatio(gear) / gearRatio(fromGear)
 			blipTicksLeft = blipMaxTicks
 		end
@@ -142,7 +159,7 @@ function updateShift()
 	end
 
 	if blipTicksLeft > 0 then
-		if rpm >= blipTarget or not clutchDown() then
+		if rpm >= blipTarget or not clutchSurelyDown() then
 			stopBlip()
 		else
 			local add = (blipTarget - rpm) / 100 * blipGain

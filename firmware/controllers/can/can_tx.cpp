@@ -20,6 +20,7 @@
 #include "can_sensor.h"
 #include "can_bench_test.h"
 #include "rusefi_wideband.h"
+#include "exige_pdm.h"
 #include "tunerstudio_io.h"
 
 extern CanListener* canListeners_head;
@@ -87,6 +88,11 @@ static uint16_t m_cycleCount = 0;
 void CanWrite::PeriodicTask(efitick_t) {
 	ScopePerf pc(PE::CanThreadTx);
 	CanCycle cycle(m_cycleCount);
+
+	// First: this frame keeps the fuel pump and the cooling of the Exige under ECU control
+	if (engineConfiguration->exigePdmCanEnabled && cycle.isInterval(CI::_20ms)) {
+		sendExigePdmCommand();
+	}
 
 	//in case we have Verbose Can enabled, we should keep user configured period
 	if (engineConfiguration->enableVerboseCanTx) {

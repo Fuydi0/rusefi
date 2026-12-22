@@ -37,7 +37,8 @@ local shiftEtbAdd = 0
 local msrEtbAdd = 0
 
 -- Marche degradee (throttleCap, ecu_protect.lua) : on retire ce qui depasse. La cible
--- lue est celle de la pedale et du ralenti, avant l'ajout du script.
+-- lue est celle de la pedale et du ralenti, avant l'ajout du script. getOutput est couteux :
+-- une seule lecture par pas, et seulement dans cette marche.
 local function applyEtbAdd()
 	local add = shiftEtbAdd + msrEtbAdd
 	if throttleCap ~= nil then
@@ -49,14 +50,14 @@ local function applyEtbAdd()
 	rawSetEtbAdd(add)
 end
 
--- ecu_shift.lua appelle setEtbAdd pour son coup de gaz : on garde sa part
+-- ecu_shift.lua appelle setEtbAdd pour son coup de gaz : on garde sa part, updateAbs
+-- l'applique a la fin du meme pas
 function setEtbAdd(value)
 	if value > 0 and shiftEtbAdd == 0 then
 		shiftEvent = 2   -- debut d'un coup de gaz = retrogradage
 		shiftEventTicks = SHIFT_EVENT_TICKS
 	end
 	shiftEtbAdd = value
-	applyEtbAdd()
 end
 
 -- ecu_shift.lua demande la coupure au passage montant : on le signale a l'ABS
@@ -78,7 +79,7 @@ local counter = 0
 -- Couple estime en % du maximum : table de script « TorquePct » (regime x papillon)
 -- si elle existe, sinon la position des papillons comme approximation.
 function estimateTorquePct()
-	local rpm = getSensor("RPM") or 0
+	local rpm = inputs.rpm or 0
 	local tps = getSensor("TPS1") or 0
 	local value = tps
 	if torqueTable ~= nil then
@@ -99,9 +100,9 @@ function buildChassisCommand()
 end
 
 function updateAbs()
-	absStatus.age = absStatus.age + 1
 	local fresh = absStatus.age <= ABS_TIMEOUT_TICKS
-	local pedal = getSensor("AcceleratorPedal") or 0
+	-- Pedale perdue : le script n'ouvre pas les papillons
+	local pedal = inputs.pedal or 100
 
 	-- Frein moteur
 	local add = 0

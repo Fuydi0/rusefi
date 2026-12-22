@@ -81,6 +81,10 @@ end
 -- state : 0 contact coupe, 1 attente de l'ECU, 2 normal, 3 repli, nil si jamais recu.
 pdmStatus = { coolantLow = false, inertiaTripped = false, upperInjectorsFault = false }
 
+-- Position de la pedale d'embrayage (message 0x301, module chassis) en % de course
+-- enfoncee, nil si le module l'annonce invalide. age : comme absStatus.
+clutchPedal = { age = 1000, position = nil }
+
 -- Surveillance des papillons (message 0x305, module chassis). age : comme absStatus.
 monitorStatus = { age = 1000, state = 0 }
 
@@ -90,7 +94,7 @@ local function bit(byte, index)
 end
 
 -- Etat du module ABS (message 0x303, relaye par le module chassis). age compte
--- les pas de 10 ms depuis la derniere trame (ecu_abs.lua l'incremente).
+-- les pas de 10 ms depuis la derniere trame (readInputs l'incremente).
 absStatus = { age = 1000, msrRequest = false, asrRequest = false, msrTarget = 0, asrTarget = 100 }
 
 -- Pression de boite a air (kPa), nil si elle est impossible : l'essence en depend
@@ -106,7 +110,28 @@ local function possibleAirbox(value)
 	return value
 end
 
+-- Valeurs de l'ECU utiles a plusieurs parties, lues une seule fois par pas de 10 ms :
+-- toutes raisonnent sur le meme instant. rpm et pedal valent nil si le capteur est perdu.
+-- clutchDown : contacteur d'embrayage (getDigital 0), bien moins couteux que getOutput,
+-- qui recalcule a chaque appel toutes les donnees du logiciel de reglage.
+inputs = { clutchDown = false }
+
+-- Appelee en premier a chaque pas par ecu_main.lua
+function readInputs()
+	inputs.rpm = getSensor("RPM")
+	inputs.pedal = getSensor("AcceleratorPedal")
+	inputs.clutchDown = getDigital(0)
+	clutchPedal.age = clutchPedal.age + 1
+	monitorStatus.age = monitorStatus.age + 1
+	absStatus.age = absStatus.age + 1
+end
+
 local handlers = {
+	-- Module chassis, 100 Hz : octets 4 et 5, position de la pedale d'embrayage
+	[0x301] = function(data)
+		clutchPedal.age = 0
+		clutchPedal.position = u16(data, 5, 0.01)
+	end,
 	-- Module d'entrees moteur, 50 Hz
 	[0x400] = function(data)
 		airbox:set(possibleAirbox(u16(data, 1, 0.01)))
@@ -179,6 +204,7 @@ function onCanRx(bus, id, dlc, data)
 	handler(data)
 end
 
+canRxAdd(0x301)
 canRxAdd(0x302)
 canRxAdd(0x303)
 canRxAdd(0x305)
