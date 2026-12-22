@@ -107,7 +107,7 @@
 ! This is the version of the data stored in flash configuration
 ! Any time an incompatible change is made to the configuration format stored in flash,
 ! update this string to the current date!
-#define FLASH_DATA_VERSION 261222
+#define FLASH_DATA_VERSION 261223
 
 ! Remove next line when Java toolset gets adjusted to load those from json config into VariablesRegistry
 ! Also remove file integration/generated/rusefi_config_generated_enums.txt
@@ -1868,7 +1868,7 @@ uint8_t autoscale knockFuelTrim;Maximum Amount of Fuel trim when knock;"%", 1, 0
 	bit canSnifferIncludeBus,"Yes","No";Include CAN bus in trace using Elmue SLCAN prefixes (CAN1: none, CAN2: &, CAN3: $). Disable for standard SLCAN clients such as SavvyCAN or slcand. Reconnect the sniffer after changing this setting.
 	bit alphaNUseAirboxPressure,"yes","no";When set to yes, Alpha-N airmass scales with the measured airbox pressure (AirboxPressure sensor, usually set from Lua over CAN) instead of a fixed standard atmosphere. Falls back to barometric pressure, then to standard atmosphere, when the airbox sensor is invalid.
 	bit exigePdmCanEnabled,"yes","no";Exige project: send the command frame of the power distribution module (CAN 0x100, 50 Hz) from the firmware, so that a Lua script error cannot stop the fuel pump.
-	bit unusedBit_Fancy7
+	bit knockRetardPerCylinder,"knocking cylinder only","all cylinders";Which cylinders lose timing when one of them knocks.
 	bit unusedBit_Fancy8
 	bit unusedBit_Fancy9
 	bit unusedBit_Fancy10
@@ -2005,6 +2005,11 @@ end_struct
 	uint8_t flexFallbackEthanol;Ethanol content used to compute fuel when the flex fuel sensor is lost and nothing was measured since the ECU was powered on. After a first good reading, the last measured content is used instead: the fuel in the tank does not change while driving. 0 disables the fallback: fuel is computed for the primary fuel, which is dangerously lean if the tank holds E85.;"%", 1, 0, 0, 100, 0
 	uint16_t alphaNMapFallbackRpmLimit;Fuel is cut above this RPM while the engine runs without its throttle position sensor (see the Alpha-N MAP fallback).;"rpm", 1, 0, 0, 20000, 0
 	uint16_t limpRpmLimit;RPM limit used by the Lua script when it asks for reduced performance, for example on low coolant level. Read with getCalibration("limpRpmLimit").;"rpm", 1, 0, 0, 20000, 0
+
+	! --- Knock sensor which stopped hearing the engine ---
+	int8_t knockSensorMinLevel;Knock sensor check: a working sensor always hears at least this level on every cylinder, mechanical noise alone is enough. Set it a few dB below the quietest raw level logged above the RPM of the check.;"dB", 1, 0, -100, 0, 0
+	uint8_t autoscale knockSensorLostRetard;Knock sensor check: timing removed from all cylinders, and trouble code P0327, once a cylinder stayed below the level above for 50 combustions in a row. Lasts until the engine stops. 0 disables the check: a disconnected sensor then goes unnoticed and nothing protects the engine from knock.;"deg", 0.25, 0, 0, 30, 2
+	uint16_t knockSensorCheckRpm;Knock sensor check: only done above this RPM, where the engine is loud enough.;"rpm", 1, 0, 0, 20000, 0
 
 	! --- Misfire Detection ---
 	bit misfireDetectionEnabled,"enabled","disabled";Misfire Detection: master enable. Active at idle only. Latches check-engine light (P0300) once the count threshold is reached.

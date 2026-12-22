@@ -24,17 +24,26 @@ public:
 	// EngineModule implementation
 	void onFastCallback() override;
 
+	// A cylinder just fired and its listening window is about to open
+	void onKnockWindowOpened(uint8_t cylinderNumber);
+
 	// onKnockSenseCompleted is the callback from the knock sense driver to report a sensed knock level
 	bool onKnockSenseCompleted(uint8_t cylinderNumber, float dbv, efitick_t lastKnockTime);
 
 	float getFuelTrimMultiplier() const;
+	// The largest retard of all cylinders
 	float getKnockRetard() const;
+	// The retard this physical cylinder should run with
+	float getCylinderKnockRetard(size_t cylinderNumber) const;
 	uint32_t getKnockCount() const;
 
 	virtual float getKnockThreshold() const = 0;
 	virtual float getMaximumRetard() const = 0;
 
 private:
+	void checkSensor(bool isSuppressed);
+	float reapplyTiming(float retard, float amount) const;
+
 	using PD = PeakDetect<float, MS2NT(50)>;
 	PD peakDetectors[MAX_CYLINDER_COUNT];
 	PD allCylinderPeakDetector;
@@ -42,6 +51,13 @@ private:
 	Timer m_lastKnockTimer;
 
 	int8_t m_gain[MAX_CYLINDER_COUNT];
+
+	// Per-cylinder mode only. m_knockRetardCyl is what gets logged, too coarse to decay in.
+	float m_retardCyl[MAX_CYLINDER_COUNT] = {};
+
+	// Combustions in a row during which the sensor did not even hear the engine
+	uint8_t m_silentWindows[MAX_CYLINDER_COUNT] = {};
+	bool m_isSensorCheckActive = false;
 };
 
 class KnockController : public KnockControllerBase {

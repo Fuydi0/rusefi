@@ -117,9 +117,12 @@ void EngineState::periodicFastCallback() {
 	float l_ignitionLoad = getIgnitionLoad();
 	engine->ignitionState.updateAdvanceCorrections(l_ignitionLoad);
 	float baseAdvance = engine->ignitionState.getWrappedAdvance(rpm, l_ignitionLoad);
-	float corrections = engineConfiguration->timingMode == TM_DYNAMIC ?
+	// Knock takes timing either from all cylinders here, or only from the ones which knock, further down
+	const bool isDynamicTiming = engineConfiguration->timingMode == TM_DYNAMIC;
+	const bool isPerCylinderKnock = isDynamicTiming && engineConfiguration->knockRetardPerCylinder;
+	float corrections = isDynamicTiming ?
 			// Pull any extra timing for knock retard
-			- engine->module<KnockController>()->getKnockRetard()
+			- (isPerCylinderKnock ? 0 : engine->module<KnockController>()->getKnockRetard())
 			// Degrees of timing REMOVED from actual timing during soft RPM limit window
 			- getLimpManager()->getLimitingTimingRetard() :
 			0;
@@ -151,6 +154,7 @@ void EngineState::periodicFastCallback() {
 
 		angle_t cylinderIgnitionAdvance = correctedIgnitionAdvance
 									+ getCylinderIgnitionTrim(cylinderIndex, rpm, l_ignitionLoad)
+									- (isPerCylinderKnock ? engine->module<KnockController>()->getCylinderKnockRetard(cylinderIndex) : 0)
 									// spark hardware latency correction, for implementation details see:
 									// https://github.com/rusefi/rusefi/issues/6832:
 									+ engine->ignitionState.getSparkHardwareLatencyCorrection();

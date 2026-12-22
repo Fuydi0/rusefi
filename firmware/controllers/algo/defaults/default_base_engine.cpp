@@ -459,6 +459,9 @@ void setDefaultBaseEngine() {
     engineConfiguration->knockRetardReapplyRate = 3;
     engineConfiguration->knockFuelTrim = 0;
     engineConfiguration->knockSuppressMinTps = 10;
+    // knockSensorLostRetard stays 0: the check needs the noise level of the actual engine
+    engineConfiguration->knockSensorMinLevel = -60;
+    engineConfiguration->knockSensorCheckRpm = 3000;
 
   setRpmTableBin(config->maxKnockRetardRpmBins);
   setLinearCurve(config->maxKnockRetardLoadBins, 0, 100, 1);
