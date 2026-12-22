@@ -197,6 +197,15 @@ class ValeursInvalides(unittest.TestCase):
         self.assertEqual(v.lire("published.EGT1", "published.EGT2", "published.EGT4", "published.EGT5"),
                          ["nil", "860", "880", "900"])
 
+    def test_pression_de_boite_a_air_impossible_refusee(self):
+        """Fausse, elle fausserait l'essence ; refusée, l'ECU prend la pression atmosphérique."""
+        for baro, kpa, publiee in (("101", 103.5, True), ("101", 98, True), ("101", 85, False), ("101", 112, False),
+                                   ("84", 86, True), ("nil", 101, True), ("nil", 60, False), ("nil", 115, False)):
+            v = Voiture().lua("sensors.BarometricPressure = " + baro).trame(0x400, AirboxPressure=kpa)
+            vue = v.lire("published.AirboxPressure")[0]
+            self.assertEqual(vue != "nil", publiee, "%s kPa, atmosphère %s" % (kpa, baro))
+        self.assertEqual(Voiture().brut(0x400, [0xFF, 0xFF, 0, 0, 0, 0, 0, 1]).lire("published.AirboxPressure"), ["nil"])
+
     def test_patinage_invalide_ni_vitesse_ni_patinage(self):
         v = Voiture().brut(0x302, [0x10, 0x27, 0xFF, 0x7F, 0, 0, 0, 1])
         self.assertEqual(v.lire("published.VehicleSpeed", "published.WheelSlipRatio"), ["nil", "nil"])

@@ -93,10 +93,23 @@ end
 -- les pas de 10 ms depuis la derniere trame (ecu_abs.lua l'incremente).
 absStatus = { age = 1000, msrRequest = false, asrRequest = false, msrTarget = 0, asrTarget = 100 }
 
+-- Pression de boite a air (kPa), nil si elle est impossible : l'essence en depend
+-- directement. L'ecope ajoute au plus 3 kPa et le filtre en retire peu : trop loin
+-- de la pression atmospherique, c'est le capteur qui ment. L'ECU repasse alors au
+-- bout de 100 ms sur la pression atmospherique.
+local function possibleAirbox(value)
+	local baro = getSensor("BarometricPressure")
+	if value == nil or (baro == nil and (value < 70 or value > 110))
+		or (baro ~= nil and math.abs(value - baro) > 8) then
+		return nil
+	end
+	return value
+end
+
 local handlers = {
 	-- Module d'entrees moteur, 50 Hz
 	[0x400] = function(data)
-		airbox:set(u16(data, 1, 0.01))
+		airbox:set(possibleAirbox(u16(data, 1, 0.01)))
 	end,
 	-- Module d'entrees moteur, 10 Hz
 	[0x401] = function(data)

@@ -48,6 +48,12 @@ function testFunc()
 		return 3
 	end
 
+	-- 130 kPa: impossible for an airbox, the sensor lies, not published
+	onCanRx(0, 0x400, 8, { 0xC8, 0x32, 0, 0, 0, 0, 0, 3 })
+	if not near(getSensor("AirboxPressure"), 109.18) then
+		return 11
+	end
+
 	-- 0x401: fuel 25.0 C, oil -5.0 C (signed)
 	onCanRx(0, 0x401, 8, { 0xFA, 0x00, 0xCE, 0xFF, 0, 0, 0, 7 })
 	if not near(getSensor("FuelTemperature"), 25) then
