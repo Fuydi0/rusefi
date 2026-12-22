@@ -168,6 +168,20 @@ TEST(AirmassModes, AlphaNFailedTps) {
 	EXPECT_EQ(result.CylinderAirmass, 0);
 }
 
+TEST(AirmassModes, AlphaNFailedTpsWorkingMap) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	engineConfiguration->displacement = 4.0f;
+	engineConfiguration->cylindersCount = 4;
+	StrictMock<MockVp3d> veTable;
+	AlphaNAirmass dut(veTable);
+
+	Sensor::resetMockValue(SensorType::Tps1);
+	Sensor::setMockValue(SensorType::Map, 40);
+
+	// Current behavior: the engine stops although MAP could keep it running
+	EXPECT_EQ(dut.getAirmass(1200, false).CylinderAirmass, 0);
+}
+
 TEST(AirmassModes, MafNormal) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	engineConfiguration->cylindersCount = 4;

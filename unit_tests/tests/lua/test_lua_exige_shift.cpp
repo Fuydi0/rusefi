@@ -133,6 +133,14 @@ function testFunc()
 	sensors.AuxLinear1 = nil updateShift()
 	if torqueReduction then return 25 end
 
+	-- Current behavior: the cut lasts as long as the lever reads neutral, two seconds here
+	setLever(50, 90) updateShift()
+	setLever(50, 50)
+	for i = 1, 200 do
+		updateShift()
+	end
+	if not torqueReduction then return 26 end
+
 	return 0
 end
 )";

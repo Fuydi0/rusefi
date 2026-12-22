@@ -102,6 +102,23 @@ TEST(FuelComputer, InvalidEthanolPayloadDoesNotControlFuelStoichiometry) {
 	EXPECT_FLOAT_EQ(15, dut.getStoichiometricRatio());
 }
 
+TEST(FuelComputer, EthanolSensorLostWhileRunning) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	engineConfiguration->stoichRatioPrimary = 15;
+	engineConfiguration->stoichRatioSecondary = 10;
+	Sensor::setMockValue(SensorType::FuelEthanolPercent, 85);
+	engine->periodicSlowCallback();
+	EXPECT_FLOAT_EQ(10.75f, engine->fuelComputer.getStoichiometricRatio());
+
+	Sensor::resetMockValue(SensorType::FuelEthanolPercent);
+	InvalidEthanolSensor sensor;
+	ASSERT_TRUE(sensor.Register());
+
+	// Current behavior: the tank still holds E85, but fuel is computed for gasoline, 28 % too lean
+	engine->periodicSlowCallback();
+	EXPECT_FLOAT_EQ(15, engine->fuelComputer.getStoichiometricRatio());
+}
+
 namespace {
 
 // #7184: exercise target mixture adders through the configured fuel computer,
