@@ -164,8 +164,21 @@ local function pdmStatusFrame(flags)
 	onCanRx(0, 0x502, 8, { 0, 0, 0, flags, 0, 0, 0, counter })
 end
 
+-- Throttle monitor frame (0x305): state 1 = active, 2 = unavailable
+local function monitorFrame(state)
+	counter = counter + 1
+	onCanRx(0, 0x305, 8, { state, 0, 0, 0, 0, 0, 0, counter })
+end
+
 function testFunc()
 	sensors.RPM = 6000
+
+	-- Throttle monitor never heard: rpm limited
+	onTick()
+	if not fuelDisabled then
+		return 10
+	end
+	monitorFrame(1)
 
 	-- Coolant level fine: no cut at any speed
 	pdmStatusFrame(0)

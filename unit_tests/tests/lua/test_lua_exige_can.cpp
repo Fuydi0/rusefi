@@ -57,10 +57,18 @@ function testFunc()
 		return 5
 	end
 
-	-- 0x403: EGT 850, 860, 870, 880 C
-	onCanRx(0, 0x403, 8, { 0x52, 0x03, 0x5C, 0x03, 0x66, 0x03, 0x70, 0x03 })
-	if not near(getSensor("EGT1"), 850) or not near(getSensor("EGT4"), 880) then
+	-- 0x403: EGT 850, 860, 870 C, then 0x404: 880 C and collector 900 C
+	onCanRx(0, 0x403, 8, { 0x52, 0x03, 0x5C, 0x03, 0x66, 0x03, 0, 1 })
+	onCanRx(0, 0x404, 8, { 0x70, 0x03, 0x84, 0x03, 0, 0, 0, 1 })
+	if not near(getSensor("EGT1"), 850) or not near(getSensor("EGT3"), 870)
+		or not near(getSensor("EGT4"), 880) or not near(getSensor("EGT5"), 900) then
 		return 6
+	end
+
+	-- Open thermocouple on cylinder 1 (0xFFFF): not published, the last value ages out
+	onCanRx(0, 0x403, 8, { 0xFF, 0xFF, 0x5C, 0x03, 0x66, 0x03, 0, 2 })
+	if not near(getSensor("EGT1"), 850) then
+		return 9
 	end
 
 	-- 0x302: 123.45 km/h, 10 % slip -> ratio 1.1

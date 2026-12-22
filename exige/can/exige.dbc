@@ -10,7 +10,7 @@ NS_ :
 
 BS_:
 
-BU_: ECU PDM BCM ENGINE_INPUTS LOGGER KEYPAD
+BU_: ECU PDM CHASSIS ENGINE_INPUTS LOGGER KEYPAD
 
 
 BO_ 256 EcuToPdm: 8 ECU
@@ -24,19 +24,19 @@ BO_ 256 EcuToPdm: 8 ECU
  SG_ AfterRunRemaining : 40|8@1+ (4,0) [0|1020] "s" PDM
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" PDM
 
-BO_ 768 BcmWheelSpeeds: 8 BCM
+BO_ 768 ChassisWheelSpeeds: 8 CHASSIS
  SG_ WheelSpeedFL : 0|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
  SG_ WheelSpeedFR : 16|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
  SG_ WheelSpeedRL : 32|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
  SG_ WheelSpeedRR : 48|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
 
-BO_ 769 BcmBrakesClutch: 8 BCM
+BO_ 769 ChassisBrakesClutch: 8 CHASSIS
  SG_ BrakePressureFront : 0|16@1+ (0.1,0) [0|6553.5] "bar" ECU,LOGGER
  SG_ BrakePressureRear : 16|16@1+ (0.1,0) [0|6553.5] "bar" ECU,LOGGER
  SG_ ClutchPosition : 32|16@1+ (0.01,0) [0|655.35] "%" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
-BO_ 770 BcmVehicle: 8 BCM
+BO_ 770 ChassisVehicle: 8 CHASSIS
  SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|655.35] "km/h" ECU,LOGGER
  SG_ WheelSlip : 16|16@1- (0.01,0) [-327.68|327.67] "%" ECU,LOGGER
  SG_ SteeringAngle : 32|16@1- (0.1,0) [-3276.8|3276.7] "deg" ECU,LOGGER
@@ -64,10 +64,11 @@ BO_ 1027 EngineInputsEgt: 8 ENGINE_INPUTS
  SG_ Egt1 : 0|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
  SG_ Egt2 : 16|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
  SG_ Egt3 : 32|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
- SG_ Egt4 : 48|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
-BO_ 1028 EngineInputsEgtCollector: 8 ENGINE_INPUTS
- SG_ Egt5 : 0|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+BO_ 1028 EngineInputsEgt4AndCollector: 8 ENGINE_INPUTS
+ SG_ Egt4 : 0|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
+ SG_ Egt5 : 16|16@1+ (1,0) [0|65535] "degC" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
 BO_ 1029 EngineInputsBackPressure: 8 ENGINE_INPUTS
@@ -107,6 +108,26 @@ BO_ 1282 PdmStatus: 8 PDM
  SG_ PdmTemperature : 48|8@1- (1,0) [-128|127] "degC" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
+BO_ 1283 PdmDiag: 8 PDM
+ SG_ FaultDefaultConfig : 0|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ FaultConfigMemory : 1|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ FaultAdc : 2|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ FaultTempSensor : 3|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ FaultUsb : 4|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ FaultI2c : 5|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ FaultCan : 6|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ FaultVarMap : 7|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ ResetCause : 8|3@1+ (1,0) [0|7] "" LOGGER
+ SG_ LoadSheddingLevel : 11|2@1+ (1,0) [0|3] "" LOGGER
+ SG_ StarterCommanded : 13|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ CutWireTestSeen : 14|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ AfterRunEnd : 16|8@1+ (1,0) [0|255] "" LOGGER
+ SG_ VitalOutputTrips : 24|8@1+ (1,0) [0|255] "" LOGGER
+ SG_ OtherOutputTrips : 32|8@1+ (1,0) [0|255] "" LOGGER
+ SG_ WorstOutput : 40|8@1+ (1,0) [0|12] "" LOGGER
+ SG_ ConfigVersion : 48|8@1+ (1,0) [0|255] "" LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" LOGGER
+
 BO_ 1536 LoggerAccel: 8 LOGGER
  SG_ AccelX : 0|16@1- (0.001,0) [-32.768|32.767] "g" ECU
  SG_ AccelY : 16|16@1- (0.001,0) [-32.768|32.767] "g" ECU
@@ -144,11 +165,11 @@ BO_ 1792 KeypadButtons: 8 KEYPAD
 
 
 BO_ 257 EcuToChassis: 8 ECU
- SG_ EngineTorque : 0|8@1+ (0.5,0) [0|127.5] "%" BCM
- SG_ ShiftEvent : 8|8@1+ (1,0) [0|2] "" BCM
- SG_ Counter : 56|8@1+ (1,0) [0|255] "" BCM
+ SG_ EngineTorque : 0|8@1+ (0.5,0) [0|127.5] "%" CHASSIS
+ SG_ ShiftEvent : 8|8@1+ (1,0) [0|2] "" CHASSIS
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" CHASSIS
 
-BO_ 771 AbsStatus: 8 BCM
+BO_ 771 AbsStatus: 8 CHASSIS
  SG_ AbsActive : 0|1@1+ (1,0) [0|1] "" ECU,LOGGER
  SG_ BrakeTcsActive : 1|1@1+ (1,0) [0|1] "" ECU,LOGGER
  SG_ AsrRequest : 2|1@1+ (1,0) [0|1] "" ECU,LOGGER
@@ -164,7 +185,7 @@ BO_ 771 AbsStatus: 8 BCM
  SG_ MasterCylPressure : 40|16@1+ (0.1,0) [0|409.5] "bar" ECU,LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
 
-BO_ 772 AbsData: 8 BCM
+BO_ 772 AbsData: 8 CHASSIS
  SG_ WheelPressureFL : 0|8@1+ (1,0) [0|255] "bar" LOGGER
  SG_ WheelPressureFR : 8|8@1+ (1,0) [0|255] "bar" LOGGER
  SG_ WheelPressureRL : 16|8@1+ (1,0) [0|255] "bar" LOGGER
@@ -173,7 +194,19 @@ BO_ 772 AbsData: 8 BCM
  SG_ LateralAccelAbs : 48|8@1+ (0.02,-2.54) [-2.54|2.56] "g" LOGGER
  SG_ LongitudinalAccelAbs : 56|8@1+ (0.02,-2.54) [-2.54|2.56] "g" LOGGER
 
-CM_ "Exige S1 project CAN bus, 1 Mbit/s. Follows the CAN message table of the project. rusEFI broadcast 0x200-0x20B: firmware/controllers/can/rusEFI_CAN_verbose.dbc. Wideband controllers 0x190+ and tuning 0x710/0x720 use rusEFI formats.";
+BO_ 773 ThrottleMonitor: 8 CHASSIS
+ SG_ MonitorState : 0|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ MonitorCutCause : 2|2@1+ (1,0) [0|3] "" ECU,LOGGER
+ SG_ PedalTrackLost : 4|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ ThrottleTrackLost : 5|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ ClutchSensorLost : 6|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ CutWireTestSent : 7|1@1+ (1,0) [0|1] "" ECU,LOGGER
+ SG_ MonitorPedal : 8|8@1+ (0.5,0) [0|127.5] "%" LOGGER
+ SG_ MonitorThrottle : 16|8@1+ (0.5,0) [0|127.5] "%" LOGGER
+ SG_ MonitorLimit : 24|8@1+ (0.5,0) [0|100] "%" LOGGER
+ SG_ Counter : 56|8@1+ (1,0) [0|255] "" ECU,LOGGER
+
+CM_ "Exige S1 project CAN bus, 1 Mbit/s. Follows the CAN message table of the project. Invalid value (sensor fault at the sender): all ones for an unsigned signal (0xFF, 0xFFFF), 0x7FFF for a signed 16-bit signal, 0x8000 for YawRateAbs. CHASSIS = module chassis (formerly BCM), also the gateway to the ABS module. rusEFI broadcast 0x200-0x20B: firmware/controllers/can/rusEFI_CAN_verbose.dbc. Wideband controllers 0x190+ and tuning 0x710/0x720 use rusEFI formats.";
 CM_ BO_ 256 "50 Hz. A frozen counter or no frame for 100 ms: the PDM applies its fallback states.";
 CM_ SG_ 256 FuelPumpCommand "255 = no command, the PDM keeps its fallback for this output.";
 CM_ SG_ 256 Fan1Command "255 = no command, the PDM keeps its fallback for this output.";
@@ -181,9 +214,9 @@ CM_ SG_ 256 Fan2Command "255 = no command, the PDM keeps its fallback for this o
 CM_ SG_ 256 WaterPumpCommand "255 = no command, the PDM keeps its fallback for this output.";
 CM_ SG_ 256 StartAllowed "Engine stopped and clutch pressed: the PDM may run the starter relay when the key asks for it (decision D4). ECU silent: the PDM allows starting while the battery voltage does not show a running engine.";
 CM_ SG_ 256 AfterRunRemaining "After-run (correction 1.13): remaining hold time requested after the key is switched off, 0 = no hold. The PDM keeps the ECU, water pump and fans, within its own ceiling (10 min) and battery guard (12.0 V for 10 s).";
-CM_ BO_ 768 "100 Hz, timeout 50 ms.";
-CM_ BO_ 769 "100 Hz, timeout 50 ms.";
-CM_ BO_ 770 "50 Hz, timeout 100 ms.";
+CM_ BO_ 768 "100 Hz, timeout 50 ms. 0xFFFF = that wheel is invalid.";
+CM_ BO_ 769 "100 Hz, timeout 50 ms. 0xFFFF = invalid.";
+CM_ BO_ 770 "50 Hz, timeout 100 ms. Not sent while speed or slip is not reliable. SteeringAngle 0x7FFF = invalid.";
 CM_ SG_ 770 WheelSlip "Driven against undriven wheels. rusEFI WheelSlipRatio = 1 + WheelSlip / 100.";
 CM_ BO_ 257 "100 Hz, timeout 100 ms. Module chassis forwards it to the ABS (engine frames 0x280, gear-shift flag of 0x5BA). Silence: the module chassis stops the engine frames and the ABS drops only its traction control.";
 CM_ SG_ 257 ShiftEvent "0 none, 1 upshift (shift cut), 2 downshift (throttle blip), held 50 ms.";
@@ -195,14 +228,20 @@ CM_ BO_ 772 "50 Hz. ABS wheel pressures (whole bar, 255 = invalid), yaw rate and
 CM_ BO_ 1024 "50 Hz, timeout 100 ms. ECU fallback: board baro, then 101.3 kPa.";
 CM_ BO_ 1025 "10 Hz, timeout 500 ms.";
 CM_ BO_ 1026 "10 Hz, timeout 500 ms. Alert only.";
-CM_ BO_ 1027 "20 Hz, timeout 250 ms. No counter: all 8 bytes carry data.";
-CM_ BO_ 1028 "20 Hz, timeout 250 ms.";
+CM_ BO_ 1027 "20 Hz, timeout 250 ms. Cylinders 1 to 3. 0xFFFF = thermocouple open.";
+CM_ BO_ 1028 "20 Hz, timeout 250 ms. Cylinder 4 and collector. 0xFFFF = thermocouple open.";
 CM_ BO_ 1029 "20 Hz, timeout 250 ms. Bench only: exhaust backpressure sensor on AN6 of the engine inputs board.";
 CM_ BO_ 1280 "10 Hz.";
 CM_ BO_ 1281 "10 Hz. Output 9 carries the water pump total (outputs 9 + 10).";
 CM_ BO_ 1282 "10 Hz. The ECU limits rpm while CoolantLevelLow is set.";
 CM_ SG_ 1282 AfterRunActive "The PDM holds the ECU, water pump and fans after the key was switched off.";
 CM_ SG_ 1282 ThrottleCutLatched "The throttle monitor wire cut injectors and coils; latched until the next key cycle.";
+CM_ BO_ 1283 "10 Hz. Health of the PDM itself.";
+CM_ SG_ 1283 CutWireTestSeen "The PDM saw the 10 ms test pulse on the throttle monitor wire since the key was switched on.";
+CM_ SG_ 1283 VitalOutputTrips "Protection trips of outputs 1, 2, 3 and 8 since the key was switched on.";
+CM_ BO_ 773 "100 Hz, timeout 100 ms. Independent throttle monitor of the module chassis (decision D2). The cut itself goes through a wire, never through this message.";
+CM_ SG_ 773 MonitorPedal "Second pedal track. Raw 255 = lost.";
+CM_ SG_ 773 MonitorThrottle "Second throttle track. Raw 255 = lost.";
 CM_ BO_ 1536 "100 Hz.";
 CM_ BO_ 1537 "100 Hz.";
 CM_ BO_ 1538 "25 Hz. No counter: all 8 bytes carry data. Sent just before 0x603, same fix.";
@@ -211,5 +250,36 @@ CM_ BO_ 1540 "1 Hz, timeout 4 s. Original tank float, calibrated in the logger."
 CM_ BO_ 1541 "10 Hz. After the key is switched off the logger closes its files and sets FilesClosed; the PDM then cuts output 6, or 30 s after the end of the after-run at the latest.";
 CM_ BO_ 1792 "20 Hz, timeout 250 ms: buttons released.";
 
+BA_DEF_ BO_ "FallbackIfLost" STRING ;
+BA_DEF_DEF_ "FallbackIfLost" "";
+BA_ "FallbackIfLost" BO_ 256 "PDM: fallback state after 100 ms (fuel pump follows the backup wire, fans and water pump at the fallback duty). Vital outputs stay on, driven by the key.";
+BA_ "FallbackIfLost" BO_ 257 "Module chassis: engine frames to the ABS stop, the ABS keeps anti-lock and drops its traction control.";
+BA_ "FallbackIfLost" BO_ 768 "Logger only: gap in the recording.";
+BA_ "FallbackIfLost" BO_ 769 "Logger only: gap in the recording.";
+BA_ "FallbackIfLost" BO_ 770 "ECU: VehicleSpeed and WheelSlipRatio invalid after 100 ms, traction control off.";
+BA_ "FallbackIfLost" BO_ 771 "ECU: no torque request applied after 100 ms.";
+BA_ "FallbackIfLost" BO_ 772 "Logger only: gap in the recording.";
+BA_ "FallbackIfLost" BO_ 773 "ECU: throttle capped at 30 % and rpm at 4500 after 100 ms.";
+BA_ "FallbackIfLost" BO_ 1024 "ECU: board barometer, then 101.3 kPa, in place of the airbox pressure.";
+BA_ "FallbackIfLost" BO_ 1025 "ECU: fuel and oil temperature sensors invalid after 500 ms.";
+BA_ "FallbackIfLost" BO_ 1026 "Alert only.";
+BA_ "FallbackIfLost" BO_ 1027 "ECU: EGT1 to EGT3 invalid after 250 ms.";
+BA_ "FallbackIfLost" BO_ 1028 "ECU: EGT4 and EGT5 invalid after 250 ms.";
+BA_ "FallbackIfLost" BO_ 1029 "Bench only.";
+BA_ "FallbackIfLost" BO_ 1280 "Logger only: gap in the recording.";
+BA_ "FallbackIfLost" BO_ 1281 "Logger only: gap in the recording.";
+BA_ "FallbackIfLost" BO_ 1282 "ECU: keeps the last alerts (low coolant stays raised).";
+BA_ "FallbackIfLost" BO_ 1283 "Logger only: gap in the recording.";
+BA_ "FallbackIfLost" BO_ 1536 "Not used for control: no effect on driving.";
+BA_ "FallbackIfLost" BO_ 1537 "Not used for control: no effect on driving.";
+BA_ "FallbackIfLost" BO_ 1538 "No effect on driving.";
+BA_ "FallbackIfLost" BO_ 1539 "No effect on driving.";
+BA_ "FallbackIfLost" BO_ 1540 "No effect on driving.";
+BA_ "FallbackIfLost" BO_ 1541 "PDM: cuts output 6 at the latest 30 s after the end of the after-run.";
+BA_ "FallbackIfLost" BO_ 1792 "Buttons read as released after 250 ms.";
+VAL_ 773 MonitorState 0 "Starting" 1 "Active" 2 "Unavailable" 3 "Cut, latched" ;
+VAL_ 773 MonitorCutCause 0 "None" 1 "Throttle above pedal limit" 2 "Blip too long" 3 "Blip too large" ;
+VAL_ 1283 ResetCause 0 "Unknown" 1 "Power on" 2 "Watchdog" 3 "Software" 4 "Reset pin" 5 "Brown-out" ;
+VAL_ 1283 AfterRunEnd 0 "None" 1 "Request over" 2 "Ceiling" 3 "Battery low" 4 "ECU silent" 5 "Key back on" 6 "Shock" ;
 VAL_ 1282 PdmState 0 "Ignition off" 1 "Waiting for ECU" 2 "Normal" 3 "Fallback" ;
 VAL_ 1539 GpsFixQuality 0 "No fix" 1 "2D" 2 "3D" 3 "3D differential" ;

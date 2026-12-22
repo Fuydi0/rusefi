@@ -19,7 +19,10 @@
 
 -- Reglages (pas de findSetting libre : les 8 sont pris par le levier)
 local MSR_ETB_PER_PCT = 0.3   -- ouverture ajoutee (%) par % de couple demande
-local MSR_ETB_MAX = 15        -- ouverture ajoutee maximale (%)
+-- Ouverture ajoutee maximale (%). Avec le ralenti, elle doit rester sous la limite pied
+-- leve de la surveillance des papillons (fLimiteRepos, 18 %, module chassis), sinon
+-- celle-ci couperait le moteur pendant une aide normale.
+local MSR_ETB_MAX = 8
 local MSR_PEDAL_MAX = 5       -- MSR seulement pied leve (pedale < 5 %)
 local ASR_TIMING_PER_PCT = 0.2 -- retrait d'avance (deg) par % de couple a retirer
 local ASR_TIMING_MAX = 15
@@ -33,8 +36,17 @@ local rawSetEtbAdd = setEtbAdd
 local shiftEtbAdd = 0
 local msrEtbAdd = 0
 
+-- Marche degradee (throttleCap, ecu_protect.lua) : on retire ce qui depasse. La cible
+-- lue est celle de la pedale et du ralenti, avant l'ajout du script.
 local function applyEtbAdd()
-	rawSetEtbAdd(shiftEtbAdd + msrEtbAdd)
+	local add = shiftEtbAdd + msrEtbAdd
+	if throttleCap ~= nil then
+		local target = getOutput("etb1targetWithIdlePosition")
+		if target ~= nil and target >= 0 and target <= 100 and target + add > throttleCap then
+			add = throttleCap - target
+		end
+	end
+	rawSetEtbAdd(add)
 end
 
 -- ecu_shift.lua appelle setEtbAdd pour son coup de gaz : on garde sa part
@@ -99,10 +111,9 @@ function updateAbs()
 			add = MSR_ETB_MAX
 		end
 	end
-	if add ~= msrEtbAdd then
-		msrEtbAdd = add
-		applyEtbAdd()
-	end
+	msrEtbAdd = add
+	-- A chaque pas : rusEFI oublie l'ajout du script s'il n'est pas renouvele en 0,2 s
+	applyEtbAdd()
 
 	-- Baisse de couple demandee par l'ABS (si son antipatinage moteur est actif)
 	local retard = 0

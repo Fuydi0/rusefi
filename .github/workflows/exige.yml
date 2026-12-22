@@ -27,3 +27,6 @@ jobs:
           python-version: '3.12'
       - run: pip install cantools
       - run: python3 exige/tests/verifier.py
+      - run: sudo apt-get update && sudo apt-get install -y lua5.4
+      - run: python3 exige/tests/test_abs.py
+      - run: python3 exige/tests/test_ecu.py

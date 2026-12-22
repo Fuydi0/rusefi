@@ -29,7 +29,7 @@ ENTETE = ["Capteur", "Boîtier", "Entrée", "Message CAN", "Signaux DBC", "Pourq
 EMETTEURS = {
     "ECU": None,
     "Module d'entrées moteur": "ENGINE_INPUTS",
-    "BCM": "BCM",
+    "Module châssis": "CHASSIS",
     "PDM": "PDM",
     "PDM et ECU": "PDM",
     "Enregistreur": "LOGGER",
@@ -39,8 +39,8 @@ EMETTEURS = {
 # Signaux des modules qui ne sont pas des capteurs de la liste : valeurs
 # calculées ou états des boîtiers.
 HORS_LISTE = {
-    "VehicleSpeed": "calculée par le BCM à partir des roues",
-    "WheelSlip": "calculé par le BCM",
+    "VehicleSpeed": "calculée par le module châssis à partir des roues",
+    "WheelSlip": "calculé par le module châssis",
     "EngineTorque": "estimé par l'ECU",
     "ShiftEvent": "état de l'ECU",
     "AbsActive": "état du module ABS",
@@ -53,16 +53,31 @@ HORS_LISTE = {
     "AbsLinkOk": "état de la liaison ABS",
     "AsrTarget": "demande du module ABS",
     "MsrTarget": "demande du module ABS",
-    "AbsLevel": "niveau de molette appliqué",
     "RearToothCount": "réglage interne du module ABS",
-    "MasterCylPressure": "capteur interne du module ABS",
-    "WheelPressureFL": "capteur interne du module ABS",
-    "WheelPressureFR": "capteur interne du module ABS",
-    "WheelPressureRL": "capteur interne du module ABS",
-    "WheelPressureRR": "capteur interne du module ABS",
-    "YawRateAbs": "capteur de lacet du module ABS (option)",
-    "LateralAccelAbs": "capteur du module ABS",
-    "LongitudinalAccelAbs": "capteur du module ABS",
+    "MonitorState": "état de la surveillance des papillons",
+    "MonitorCutCause": "état de la surveillance des papillons",
+    "PedalTrackLost": "état de la surveillance des papillons",
+    "ThrottleTrackLost": "état de la surveillance des papillons",
+    "ClutchSensorLost": "état de la surveillance des papillons",
+    "CutWireTestSent": "état de la surveillance des papillons",
+    "MonitorLimit": "limite calculée par la surveillance des papillons",
+    "FaultDefaultConfig": "diagnostic du PDM",
+    "FaultConfigMemory": "diagnostic du PDM",
+    "FaultAdc": "diagnostic du PDM",
+    "FaultTempSensor": "diagnostic du PDM",
+    "FaultUsb": "diagnostic du PDM",
+    "FaultI2c": "diagnostic du PDM",
+    "FaultCan": "diagnostic du PDM",
+    "FaultVarMap": "diagnostic du PDM",
+    "ResetCause": "diagnostic du PDM",
+    "LoadSheddingLevel": "diagnostic du PDM",
+    "StarterCommanded": "diagnostic du PDM",
+    "CutWireTestSeen": "diagnostic du PDM",
+    "AfterRunEnd": "diagnostic du PDM",
+    "VitalOutputTrips": "diagnostic du PDM",
+    "OtherOutputTrips": "diagnostic du PDM",
+    "WorstOutput": "diagnostic du PDM",
+    "ConfigVersion": "diagnostic du PDM",
     "OutputsOn1to8": "état du PDM",
     "OutputsOn9to12": "état du PDM",
     "PdmState": "état du PDM",
@@ -195,6 +210,11 @@ ALIAS = {
     "coolantlow": "coolantlevellow",
 }
 
+# Bit lu dans un signal de plusieurs bits (un bit par sortie du PDM)
+BITS_DE_CHAMP = {
+    "upperinjectorsfault": ("OutputsFault1to8", 7),   # sortie 8 : injecteurs du haut (D5)
+}
+
 
 def noms_capteurs(texte):
     """Variable Lua -> nom du capteur (ou préfixe pour un tableau indexé)."""
@@ -278,6 +298,9 @@ def verifier_lua(messages):
                 debut = (octet - 1) * 8 + b
                 ok = [s for s, d in signaux.items() if d["debut"] == debut and d["longueur"] == 1
                       and meme_nom(nom, s)]
+                champ, rang = BITS_DE_CHAMP.get(nom.lower(), (None, None))
+                if champ in signaux and signaux[champ]["debut"] + rang == debut:
+                    ok.append(champ)
                 if not ok:
                     ecart("ecu_can_rx.lua lit %s dans 0x%03X octet %d bit %d : le DBC n'y a pas ce signal"
                           % (nom, i, octet - 1, b))
@@ -299,6 +322,12 @@ def verifier_dbc(messages):
                 ecart("0x%03X %s : octet fort d'abord, la table veut l'octet faible d'abord" % (i, s))
             if d["debut"] + d["longueur"] > 64:
                 ecart("0x%03X %s : dépasse les 8 octets" % (i, s))
+    # Correction 2.20 : chaque message dit ce que font les autres boîtiers s'il manque
+    with open(DBC, encoding="utf-8") as f:
+        replis = dict(re.findall(r'^BA_ "FallbackIfLost" BO_ (\d+) "([^"]*)"', f.read(), re.M))
+    for i in sorted(messages):
+        if not replis.get(str(i), "").strip():
+            ecart("0x%03X : pas de repli écrit dans le DBC (attribut FallbackIfLost)" % i)
     try:
         import cantools
     except ImportError:
