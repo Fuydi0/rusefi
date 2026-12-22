@@ -143,7 +143,7 @@ nextWallMass  = alpha * W + beta * commandedMass
 
 Thus wall wetting can add or subtract commanded fuel as the film fills or releases fuel, without a TPS acceleration event.
 
-All three flex multiplier tables share `flexTransientCltBins` and `flexTransientEthanolBins`. `getFlexTransientMult()` returns neutral `1.0` when `flexFuelTransientComp` is off or no ethanol sensor is configured. With a configured but invalid sensor, it uses 50% ethanol; invalid CLT uses 90 C. An interpolated multiplier at or below `0.01` also becomes `1.0`, so an all-zero table is neutral.
+All three flex multiplier tables share `flexTransientCltBins` and `flexTransientEthanolBins`. `getFlexTransientMult()` returns neutral `1.0` when `flexFuelTransientComp` is off or no ethanol sensor is configured. With a configured but invalid sensor, it uses the last measured content, else `flexFallbackEthanol`, or 50% ethanol when that setting is 0; invalid CLT uses 90 C. An interpolated multiplier at or below `0.01` also becomes `1.0`, so an all-zero table is neutral.
 
 ## Closed-loop interaction and diagnostics
 

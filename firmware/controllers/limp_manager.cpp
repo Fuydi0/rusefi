@@ -13,6 +13,7 @@
 #include "fuel_math.h"
 #include "main_trigger_callback.h"
 #include "board_overrides.h"
+#include "alphan_airmass.h"
 
 std::optional<setup_custom_bool_type> custom_board_requirePhaseSyncForFiring;
 std::optional<setup_custom_bool_type> custom_board_isImmobilizerBlocking;
@@ -145,6 +146,17 @@ void LimpManager::updateState(float rpm, efitick_t nowNt) {
 
 		if (engineConfiguration->cutSparkOnHardLimit) {
 			allowSpark.clear(ClearReason::HardLimit);
+		}
+	}
+
+	{
+		// [tag:alpha_n_map_fallback] Throttle position lost, fuel is computed from MAP: enough to
+		// drive home. The low limit also holds the engine if the throttle itself is stuck open.
+		bool isTpsLost = AlphaNAirmass::isMapFallbackActive();
+		float limit = engineConfiguration->alphaNMapFallbackRpmLimit;
+		if (m_tpsLostRevLimitHysteresis.test(isTpsLost && rpm > limit,
+				!isTpsLost || rpm < limit - engineConfiguration->rpmHardLimitHyst)) {
+			allowFuel.clear(ClearReason::TpsLostRevLimit);
 		}
 	}
 

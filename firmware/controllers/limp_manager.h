@@ -35,6 +35,7 @@ enum class ClearReason : uint8_t {
 	GdiLimits, // 21
 	GdiPumpLimit, // 22
 	Immobilizer, // 23
+	TpsLostRevLimit, // 24 - Alpha-N running on MAP because the throttle position is lost
 
 	// Keep this list in sync with fuelIgnCutCodeList in tunerstudio.template.ini!
 	// todo: add a code generator between ClearReason and fuelIgnCutCodeList in tunerstudio.template.ini
@@ -130,6 +131,7 @@ private:
 	Hysteresis m_revLimitHysteresis;
 	MaxLimitWithHysteresis<> m_boostCutHysteresis;
 	Hysteresis m_injectorDutyCutHysteresis;
+	Hysteresis m_tpsLostRevLimitHysteresis;
 
 	// Start with no fault rev limit
 	int32_t m_faultRevLimit = INT32_MAX;

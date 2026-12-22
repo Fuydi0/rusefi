@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "fuel_math.h"
 
 // sneaky...
 #define protected public
@@ -114,9 +115,61 @@ TEST(FuelComputer, EthanolSensorLostWhileRunning) {
 	InvalidEthanolSensor sensor;
 	ASSERT_TRUE(sensor.Register());
 
-	// Current behavior: the tank still holds E85, but fuel is computed for gasoline, 28 % too lean
+	// No fallback in the tune: fuel for the primary fuel, 28 % too lean for the E85 in the tank
 	engine->periodicSlowCallback();
 	EXPECT_FLOAT_EQ(15, engine->fuelComputer.getStoichiometricRatio());
+
+	// Fallback allowed: the last measured content still describes the tank
+	engineConfiguration->flexFallbackEthanol = 70;
+	EXPECT_FLOAT_EQ(10.75f, engine->fuelComputer.getStoichiometricRatio());
+
+	// The ethanol advance is not kept: ignition blends read the sensor itself
+	EXPECT_FALSE(readGppwmChannel(GPPWM_EthanolPercent).Valid);
+}
+
+TEST(FuelComputer, EthanolSensorDeadSincePowerOn) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	engineConfiguration->stoichRatioPrimary = 15;
+	engineConfiguration->stoichRatioSecondary = 10;
+	engineConfiguration->flexFallbackEthanol = 70;
+	Sensor::resetMockValue(SensorType::FuelEthanolPercent);
+
+	// No flex sensor in the tune at all: the fallback does not apply
+	EXPECT_FLOAT_EQ(15, engine->fuelComputer.getStoichiometricRatio());
+
+	InvalidEthanolSensor sensor;
+	ASSERT_TRUE(sensor.Register());
+	engine->periodicSlowCallback();
+	EXPECT_FLOAT_EQ(11.5f, engine->fuelComputer.getStoichiometricRatio());
+
+	// The sensor comes back: its value wins, and it is the one remembered
+	Sensor::setMockValue(SensorType::FuelEthanolPercent, 20);
+	engine->periodicSlowCallback();
+	EXPECT_FLOAT_EQ(14, engine->fuelComputer.getStoichiometricRatio());
+	Sensor::resetMockValue(SensorType::FuelEthanolPercent);
+	EXPECT_FLOAT_EQ(14, engine->fuelComputer.getStoichiometricRatio());
+}
+
+TEST(FuelComputer, EthanolSensorLostCrankingFuel) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	engineConfiguration->flexCranking = true;
+	Sensor::setMockValue(SensorType::Clt, 20);
+	Sensor::resetMockValue(SensorType::FuelEthanolPercent);
+	InvalidEthanolSensor sensor;
+	ASSERT_TRUE(sensor.Register());
+	// Multiplier equal to the ethanol content / 50, whatever the temperature
+	for (size_t i = 0; i < CRANKING_FLEX_SIZE; i++) {
+		config->crankingFuelFlexBins[i] = 100 * i / (CRANKING_FLEX_SIZE - 1);
+		setArrayValues(config->crankingFuelFlexTable[i], 2.0f * i / (CRANKING_FLEX_SIZE - 1));
+	}
+
+	auto multiplier = [&] {
+		getCrankingFuel(0.02f);
+		return engine->engineState.crankingFuel.coolantTemperatureCoefficient;
+	};
+	EXPECT_NEAR(1.0f, multiplier(), 0.03f);
+	engineConfiguration->flexFallbackEthanol = 85;
+	EXPECT_NEAR(1.7f, multiplier(), 0.03f);
 }
 
 namespace {

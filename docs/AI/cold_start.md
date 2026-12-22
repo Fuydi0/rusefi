@@ -37,7 +37,8 @@ The ignition-on handler skips scheduling when the engine is already spinning, or
 when flood clear is enabled and `Tps1` is strictly above 90%. These gates are
 checked when scheduling; the delayed `onPrimeStart()` callback does not recheck
 them. Coolant and ethanol are read when that callback calculates the pulse.
-Invalid coolant skips priming. A configured but invalid ethanol sensor uses 50%.
+Invalid coolant skips priming. A configured but invalid ethanol sensor uses 50%,
+unless `flexFallbackEthanol` is set (see [sensor loss fallbacks](fueling_system.md#sensor-loss-fallbacks)).
 
 On targets with backup SRAM, a key-cycle counter suppresses repeated priming when
 the ignition is toggled without cranking. Rotation clears it in the slow callback;
@@ -114,7 +115,7 @@ These lookups do not share a single substitute coolant temperature:
 | ASE coolant | Use 0 C |
 | WUE coolant / running IAT correction | Neutral multiplier, 1 |
 | Cranking throttle multiplier | Neutral multiplier, 1 |
-| Configured ethanol sensor in priming/cranking flex tables | Use 50% ethanol |
+| Configured ethanol sensor in priming/cranking flex tables | Last measured content, else `flexFallbackEthanol`; 50% ethanol when that setting is 0 |
 
 With `isCylinderCleanupEnabled`, the normal fuel-permission path cuts fuel when
 the engine is **not running** and `DriverThrottleIntent` is strictly above 90%.

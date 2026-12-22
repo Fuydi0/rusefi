@@ -10,4 +10,11 @@ public:
 
 	// Pressure the VE table is referenced to, in kPa
 	static float getReferencePressure();
+
+	// [tag:alpha_n_map_fallback] True while Alpha-N has lost the throttle position and is allowed
+	// to run on MAP. Limits rpm (LimpManager) and freezes the long term fuel trim.
+	static bool isMapFallbackActive();
+
+private:
+	static AirmassResult getMapFallbackAirmass(bool postState);
 };

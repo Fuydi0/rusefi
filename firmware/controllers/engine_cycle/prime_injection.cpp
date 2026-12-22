@@ -23,8 +23,8 @@ floatms_t PrimeController::getPrimeDuration() const {
 	// the same single toggle that switches the cranking multiplier to its 2D table. Otherwise the 1D curve.
 	float primeMassMg;
 	if (engineConfiguration->flexCranking && Sensor::hasSensor(SensorType::FuelEthanolPercent)) {
-		// If the flex sensor has failed, default to 50% ethanol.
-		auto flex = Sensor::get(SensorType::FuelEthanolPercent).value_or(50);
+		// If the flex sensor has failed and the tune has no fallback, default to 50% ethanol.
+		auto flex = engine->module<FlexFuelContent>()->get().value_or(50);
 		primeMassMg = interpolate3d(
 			engineConfiguration->primeFlexTable,
 			engineConfiguration->primeFlexBins, flex,

@@ -25,8 +25,8 @@ float getFlexTransientMult(const TTable& table) {
 
 	// Default to normal operating temperature in case of CLT sensor failure
 	float clt = Sensor::get(SensorType::Clt).value_or(90);
-	// If failed flex sensor, default to 50% E (matches cranking behavior)
-	float ethanol = Sensor::get(SensorType::FuelEthanolPercent).value_or(50);
+	// If failed flex sensor without fallback, default to 50% E (matches cranking behavior)
+	float ethanol = engine->module<FlexFuelContent>()->get().value_or(50);
 
 	float mult = interpolate3d(table,
 		config->flexTransientEthanolBins, ethanol,

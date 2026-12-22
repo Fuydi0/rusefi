@@ -271,6 +271,45 @@ TEST(limp, revSoftLimit) {
 	ASSERT_NEAR(normalRunningFuel * 1.1f, getRunningFuel(baseFuel), EPS4D) << "base fuel";	// 10%
 }
 
+TEST(limp, tpsLostRevLimit) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	engineConfiguration->fuelAlgorithm = engine_load_mode_e::LM_ALPHA_N;
+	engineConfiguration->rpmHardLimit = 8000;
+	engineConfiguration->rpmHardLimitHyst = 100;
+	engineConfiguration->alphaNMapFallbackRpmLimit = 3000;
+	engineConfiguration->alphaNMapFallbackVe = 80;
+	Sensor::setMockValue(SensorType::Tps1, 20);
+
+	LimpManager dut;
+	auto isFuelAllowed = [&](float rpm) {
+		dut.updateState(rpm, getTimeNowNt());
+		return dut.allowInjection().value;
+	};
+	EXPECT_TRUE(isFuelAllowed(6000));
+
+	// Throttle position lost: fuel only below the low limit, ignition untouched
+	Sensor::resetMockValue(SensorType::Tps1);
+	EXPECT_FALSE(isFuelAllowed(6000));
+	EXPECT_EQ(ClearReason::TpsLostRevLimit, dut.allowInjection().reason);
+	EXPECT_TRUE(dut.allowIgnition().value);
+	EXPECT_FALSE(isFuelAllowed(2950));
+	EXPECT_TRUE(isFuelAllowed(2800));
+	EXPECT_TRUE(isFuelAllowed(2950));
+
+	// Position back: normal limit at once
+	EXPECT_FALSE(isFuelAllowed(3100));
+	Sensor::setMockValue(SensorType::Tps1, 20);
+	EXPECT_TRUE(isFuelAllowed(3100));
+
+	// Not our business without the fallback, or with a fuel strategy that does not need the TPS
+	Sensor::resetMockValue(SensorType::Tps1);
+	engineConfiguration->alphaNMapFallbackVe = 0;
+	EXPECT_TRUE(isFuelAllowed(6000));
+	engineConfiguration->alphaNMapFallbackVe = 80;
+	engineConfiguration->fuelAlgorithm = engine_load_mode_e::LM_SPEED_DENSITY;
+	EXPECT_TRUE(isFuelAllowed(6000));
+}
+
 TEST(limp, boostCut) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 
