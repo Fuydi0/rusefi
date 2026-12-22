@@ -23,6 +23,7 @@
 #if HAL_USE_ADC
 
 #include "adc_onchip.h"
+#include "adc_scan_watchdog.h"
 
 /* HW channels count per ADC */
 constexpr size_t adcChannelCount = 16;
@@ -187,7 +188,7 @@ static void slowAdcErrorCB(ADCDriver *, adcerror_t err) {
 	if (err == ADC_ERR_OVERFLOW) {
 		engine->outputChannels.slowAdcOverrunCount++;
 	}
-	// TODO: restart?
+	// the background scan is started again by isSlowAdcScanFresh()
 }
 
 // Conversion group for slow channels
@@ -311,6 +312,8 @@ static slowAdcState_t slowAdcGetNextState(slowAdcState_t state)
 
 static slowAdcState_t slowAdcState = convertPrimary;
 
+static volatile uint32_t slowAdcCompletedScans = 0;
+
 static void slowAdcEndCB(ADCDriver *) {
 	// All slow ADC groups are linear, so this callback only runs after a full
 	// conversion. ChibiOS has already returned the driver to ADC_READY here.
@@ -321,6 +324,7 @@ static void slowAdcEndCB(ADCDriver *) {
 	// completed and the state machine wraps back to the primary group.
 	if (slowAdcState == convertPrimary) {
 		engine->outputChannels.slowAdcScanCount++;
+		slowAdcCompletedScans = slowAdcCompletedScans + 1;
 	}
 	switch (slowAdcState) {
 	case convertPrimary:
@@ -346,6 +350,32 @@ static void slowAdcEndCB(ADCDriver *) {
 		break;
 	}
 	chSysUnlockFromISR();
+}
+
+static void slowAdcRestart() {
+	chibios_rt::CriticalSectionLocker csl;
+	adcStopConversionI(&EFI_SLOW_ADC);
+	slowAdcState = convertPrimary;
+	#ifdef ADC_MUX_PIN
+	muxControl.setValue(0, /*force*/true);
+	#endif
+	adcStartConversionI(&EFI_SLOW_ADC, &convGroupSlow, (adcsample_t *)slowSampleBuffer, SLOW_ADC_OVERSAMPLE);
+}
+
+static AdcScanWatchdog slowAdcWatchdog;
+
+// [tag:frozen_slow_adc]
+static bool isSlowAdcScanFresh() {
+	switch (slowAdcWatchdog.check(slowAdcCompletedScans, getTimeNowNt())) {
+	case AdcScanWatchdog::Result::Fresh:
+		return true;
+	case AdcScanWatchdog::Result::Restart:
+		slowAdcRestart();
+		return false;
+	case AdcScanWatchdog::Result::Stale:
+		break;
+	}
+	return false;
 }
 #endif
 
@@ -385,6 +415,12 @@ static bool readBatch(adcsample_t* convertedSamples, adcsample_t* b) {
 }
 
 bool readSlowAnalogInputs(adcsample_t* convertedSamples) {
+#if (EFI_INTERNAL_SLOW_ADC_BACKGROUND == TRUE)
+	if (!isSlowAdcScanFresh()) {
+		return false;
+	}
+#endif
+
 	bool result = true;
 
 	result &= readBatch(convertedSamples, (adcsample_t *)slowSampleBuffer);
@@ -407,6 +443,7 @@ bool readSlowAnalogInputs(adcsample_t* convertedSamples) {
 
 #include "adc_device.h"
 #include "adc_onchip.h"
+#include "adc_scan_watchdog.h"
 
 extern AdcDevice fastAdc;
 

@@ -150,6 +150,13 @@ class MarcheDegradee(unittest.TestCase):
             etb, coupe = v.lire("etb", "fuelCut")
             self.assertEqual((float(etb), coupe), (-60, "true"), "papillon ramené à 30 %")
 
+    def test_moteur_arrete_papillons_libres_pour_l_etalonnage(self):
+        arret = "outputs.etb1targetWithIdlePosition = 100; sensors.RPM = "
+        etb = lambda regime: float(Voiture().lua(arret + regime).tourne(12, surveillance=2).lire("etb")[0])
+        self.assertEqual(etb("0"), 0)
+        self.assertEqual(etb("1"), -70, "dès que le moteur tourne")
+        self.assertEqual(etb("nil"), -70, "régime inconnu : on limite")
+
     def test_reprise_des_que_la_surveillance_revient(self):
         v = Voiture().lua(self.PLEIN).tourne(15, surveillance=None).tourne(2)
         self.assertEqual(v.lire("fuelCut"), ["false"])

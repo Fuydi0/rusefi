@@ -37,6 +37,13 @@ requires the board's pull-up supply and voltage scaling to agree with the
 converter; initialization defaults to 5 V and supports the per-channel
 `custom_board_getThermistorSupplyVoltage` callback.
 
+With `EFI_INTERNAL_SLOW_ADC_BACKGROUND` (F4 and F7 default) the ADCv2 scan restarts itself
+from its own end callback, so one overrun or DMA error ends it for good while the sample
+buffer keeps its last values. `AdcScanWatchdog` compares the completed-scan counter with the
+clock: past 5 ms without a new scan, the slow ADC getter returns -1, subscriptions stop
+posting, each sensor's own timeout expires, and the scan is started again every 5 ms.
+Publishing the buffer anyway would give frozen pedal and throttle values fresh timestamps.
+
 On ADCv2, boards may opt into `EFI_ADC3_SLOW` and provide an
 `adc3_slow_config.h` with `ADC3_SLOW_CHANNELS` listing ADC3-only logical inputs
 (EFI_ADC_32 through EFI_ADC_39). `stm32_adc_v2_adc3.cpp` collects eight samples

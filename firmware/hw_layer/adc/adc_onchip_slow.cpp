@@ -28,6 +28,10 @@ static volatile NO_CACHE adcsample_t slowAdcSamples[SLOW_ADC_CHANNEL_COUNT];
 
 static uint32_t slowAdcConversionCount = 0;
 
+// Cleared while the port has no new samples: the old ones must not be published again,
+// so that the sensor timeouts do their job. [tag:frozen_slow_adc]
+static bool slowAdcSamplesValid = false;
+
 static float mcuTemperature;
 static float mcuVrefVoltage;
 
@@ -41,7 +45,8 @@ void adcOnchipSlowUpdate(efitick_t nowNt) {
 #endif
 
 	/* drop volatile type qualifier - this is safe */
-	if (!readSlowAnalogInputs((adcsample_t *)slowAdcSamples)) {
+	slowAdcSamplesValid = readSlowAnalogInputs((adcsample_t *)slowAdcSamples);
+	if (!slowAdcSamplesValid) {
 		engine->outputChannels.slowAdcErrorCount++;
 		return;
 	}
@@ -69,6 +74,9 @@ int adcOnchipSlowGetAvgRaw(adc_channel_e hwChannel)
 		return adc3SlowRead(hwChannel);
 	}
 #endif
+	if (!slowAdcSamplesValid) {
+		return -1;
+	}
 	return readSlowAdcSample(slowAdcSamples, SLOW_ADC_CHANNEL_COUNT, hwChannel - EFI_ADC_0);
 }
 
