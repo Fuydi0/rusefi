@@ -13,6 +13,8 @@
 --   - le PDM signale la rangee du haut des injecteurs en defaut (melange pauvre a
 --     forte charge).
 -- L'ouverture est bornee par ecu_abs.lua, qui tient la commande des papillons.
+-- Moteur arrete, elle ne l'est pas : le module chassis doit voir les papillons ouverts en
+-- grand pour s'etalonner, et tant qu'il ne l'est pas il s'annonce indisponible.
 --
 -- Les 8 reglages de script sont pris par le levier : les limites se changent ici.
 local limitRpm = 4500
@@ -31,14 +33,15 @@ function updateProtection()
 	monitorStatus.age = monitorStatus.age + 1
 	local monitorOk = monitorStatus.age <= monitorTimeoutTicks and monitorStatus.state == 1
 	throttleCap = nil
-	if not monitorOk or pdmStatus.upperInjectorsFault then
+	local rpm = getSensor("RPM")
+	if rpm ~= 0 and (not monitorOk or pdmStatus.upperInjectorsFault) then
 		throttleCap = limpThrottle
 	end
 
 	if throttleCap == nil and not pdmStatus.coolantLow then
 		rpmCut = false
 	else
-		local rpm = getSensor("RPM") or 0
+		rpm = rpm or 0
 		if rpm > limitRpm then
 			rpmCut = true
 		elseif rpm < limitRpm - limitHysteresis then
