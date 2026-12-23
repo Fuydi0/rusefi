@@ -11,6 +11,7 @@
 --    chemin reste inactif.
 -- 3. Message 0x101 au module chassis : couple estime (% du maximum) et evenement de
 --    passage de rapport (1 montee, 2 descente), que le module chassis transmet a l'ABS.
+--    Octet 3 : causes de limitation (limitCauses, ecu_protect.lua), pour l'enregistreur.
 --
 -- Les deux usages du papillon (coup de gaz de ecu_shift.lua et MSR) passent par une
 -- seule valeur : ce fichier remplace setEtbAdd par une version qui additionne les deux.
@@ -96,7 +97,7 @@ end
 function buildChassisCommand()
 	counter = (counter + 1) % 256
 	local torque = math.floor(estimateTorquePct() * 2 + 0.5)
-	return { torque, shiftEvent, 0, 0, 0, 0, 0, counter }
+	return { torque, shiftEvent, limitCauses or 0, 0, 0, 0, 0, counter }
 end
 
 function updateAbs()

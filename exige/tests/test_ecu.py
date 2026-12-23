@@ -190,6 +190,71 @@ class MarcheDegradee(unittest.TestCase):
         self.assertEqual((float(etb), coupe), (0, "true"))
 
 
+class MesuresHorsLimites(unittest.TestCase):
+    """Échappement, huile, pression d'essence : même marche dégradée, cause dans 0x101."""
+    PLEIN = ("sensors.RPM = 6000; sensors.TPS1 = 90; sensors.AcceleratorPedal = 90; "
+             "outputs.etb1targetWithIdlePosition = 90; sensors.FuelPressureInjector = 400; "
+             "sensors.OilTemperature = 110; for i = 1, 5 do sensors['EGT' .. i] = 800 end")
+    LU = ("etb", "fuelCut", "limitCauses")
+
+    def etat(self, v):
+        etb, coupe, causes = v.lire(*self.LU)
+        return float(etb), coupe, int(causes)
+
+    def test_valeurs_normales_aucune_limite(self):
+        self.assertEqual(self.etat(Voiture().lua(self.PLEIN).tourne(300)), (0, "false", 0))
+
+    def test_chaque_mesure_declenche_apres_son_delai(self):
+        for mesure, valeur, pas, cause in (("EGT1", 901, 100, 8), ("EGT5", 901, 100, 8),
+                                           ("OilTemperature", 141, 200, 16), ("FuelPressureInjector", 319, 50, 32)):
+            v = lambda n: Voiture().lua(self.PLEIN).lua("sensors.%s = %d" % (mesure, valeur)).tourne(n)
+            self.assertEqual(self.etat(v(pas - 1)), (0, "false", 0), mesure)
+            self.assertEqual(self.etat(v(pas)), (-60, "true", cause), mesure)
+
+    def test_pointe_breve_ignoree(self):
+        v = Voiture().lua(self.PLEIN)
+        for _ in range(5):
+            v.lua("sensors.EGT2 = 950").tourne(80).lua("sensors.EGT2 = 890").tourne(20)
+        self.assertEqual(self.etat(v)[2], 0)
+
+    def chaud(self):
+        return Voiture().lua(self.PLEIN).lua("sensors.EGT3 = 950").tourne(100)
+
+    def test_pleine_puissance_rendue_pedale_levee_seulement(self):
+        v = self.chaud().lua("sensors.EGT3 = 700").tourne(50)
+        self.assertEqual(self.etat(v)[2], 8, "refroidi, pied encore dessus")
+        v.lua("sensors.AcceleratorPedal = 0").tourne(10)
+        self.assertEqual(self.etat(v)[2], 0)
+        v = self.chaud().lua("sensors.EGT3 = 870; sensors.AcceleratorPedal = 0").tourne(50)
+        self.assertEqual(self.etat(v)[2], 8, "pas assez refroidi")
+
+    def test_capteur_perdu_ne_declenche_ni_ne_libere(self):
+        v = self.chaud().lua("sensors.EGT3 = nil; sensors.AcceleratorPedal = 0").tourne(50)
+        self.assertEqual(self.etat(v)[2], 8, "thermocouple fondu")
+        v.lua("sensors.RPM = 0").tourne(10)
+        self.assertEqual(self.etat(v), (0, "false", 0), "libéré à l'arrêt du moteur")
+        perdus = "sensors.OilTemperature, sensors.FuelPressureInjector, sensors.EGT1 = nil, nil, nil"
+        self.assertEqual(self.etat(Voiture().lua(self.PLEIN).lua(perdus).tourne(300)), (0, "false", 0))
+
+    def test_pression_d_essence_tenue_jusqu_a_l_arret(self):
+        v = Voiture().lua(self.PLEIN).lua("sensors.FuelPressureInjector = 250").tourne(50)
+        v.lua("sensors.FuelPressureInjector = 400; sensors.AcceleratorPedal = 0; sensors.TPS1 = 2").tourne(100)
+        self.assertEqual(self.etat(v)[2], 32)
+        self.assertEqual(self.etat(v.lua("sensors.RPM = 0").tourne(10))[2], 0)
+
+    def test_pression_d_essence_pas_jugee_a_faible_charge_ni_au_demarreur(self):
+        for cas in ("sensors.TPS1 = 30", "sensors.RPM = 250"):
+            v = Voiture().lua(self.PLEIN).lua("sensors.FuelPressureInjector = 100; " + cas).tourne(200)
+            self.assertEqual(self.etat(v)[2], 0, cas)
+
+    def test_causes_additionnees_et_envoyees(self):
+        v = self.chaud().trame(0x502, PdmState=2, CoolantLevelLow=1).tourne(12, surveillance=2)
+        octets = v.lire(*("buildChassisCommand()[%d]" % i for i in range(1, 9)))
+        vu = DBC.decode_message(0x101, bytes(int(float(o)) for o in octets))
+        actives = {n for n, valeur in vu.items() if n.startswith("Limit") and valeur}
+        self.assertEqual(actives, {"LimitMonitor", "LimitCoolantLow", "LimitEgt"})
+
+
 class FreinMoteurAbs(unittest.TestCase):
     def test_aide_tenue_et_bornee(self):
         """rusEFI oublie l'ajout du script au bout de 0,2 s : il doit être renouvelé."""

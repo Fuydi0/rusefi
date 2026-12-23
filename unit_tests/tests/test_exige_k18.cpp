@@ -232,7 +232,10 @@ TEST_F(ExigeK18, ManifoldPressureSensorCurve) {
 TEST_F(ExigeK18, EveryNameUsedByTheScriptsExists) {
 	const auto folder = std::filesystem::path(__FILE__).parent_path() / "../../exige/lua";
 	const std::regex call("find(Setting|CurveIndex|TableIndex)\\(\"([A-Za-z0-9]+)\"");
+	// a misspelled sensor reads nil forever: the protection that needs it would never act
+	const std::regex sensorName("(?:getSensor\\(|newSensor\\(|name = )\"([A-Za-z0-9]+)\"");
 	size_t found = 0;
+	size_t sensors = 0;
 	for (const auto& entry : std::filesystem::directory_iterator(folder)) {
 		if (entry.path().extension() != ".lua") {
 			continue;
@@ -254,8 +257,15 @@ TEST_F(ExigeK18, EveryNameUsedByTheScriptsExists) {
 				EXPECT_TRUE(getTableIndexByName(name.c_str()));
 			}
 		}
+		for (std::sregex_iterator it(content.begin(), content.end(), sensorName), end; it != end; ++it) {
+			// "EGT" .. i
+			const std::string name = (*it)[1] == "EGT" ? "EGT5" : (*it)[1].str();
+			sensors++;
+			EXPECT_NE(SensorType::Invalid, findSensorTypeByName(name.c_str())) << name;
+		}
 	}
 	EXPECT_EQ(10u, found);
+	EXPECT_LT(10u, sensors);
 
 	// read by exige_pdm.cpp
 	for (const char* name : {"FanDuty", "Fan2Duty", "WaterPumpDuty"}) {

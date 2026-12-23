@@ -139,6 +139,7 @@ BO_ 1283 PdmDiag: 8 PDM
  SG_ LoadSheddingLevel : 11|2@1+ (1,0) [0|3] "" LOGGER
  SG_ StarterCommanded : 13|1@1+ (1,0) [0|1] "" LOGGER
  SG_ CutWireTestSeen : 14|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ SettingsModified : 15|1@1+ (1,0) [0|1] "" LOGGER
  SG_ AfterRunEnd : 16|8@1+ (1,0) [0|255] "" LOGGER
  SG_ VitalOutputTrips : 24|8@1+ (1,0) [0|255] "" LOGGER
  SG_ OtherOutputTrips : 32|8@1+ (1,0) [0|255] "" LOGGER
@@ -185,6 +186,12 @@ BO_ 1792 KeypadButtons: 8 KEYPAD
 BO_ 257 EcuToChassis: 8 ECU
  SG_ EngineTorque : 0|8@1+ (0.5,0) [0|127.5] "%" CHASSIS
  SG_ ShiftEvent : 8|8@1+ (1,0) [0|2] "" CHASSIS
+ SG_ LimitMonitor : 16|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ LimitUpperInjectors : 17|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ LimitCoolantLow : 18|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ LimitEgt : 19|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ LimitOilTemp : 20|1@1+ (1,0) [0|1] "" LOGGER
+ SG_ LimitFuelPressure : 21|1@1+ (1,0) [0|1] "" LOGGER
  SG_ Counter : 56|8@1+ (1,0) [0|255] "" CHASSIS
 
 BO_ 771 AbsStatus: 8 CHASSIS
@@ -239,6 +246,12 @@ CM_ BO_ 770 "50 Hz, timeout 100 ms. Not sent while speed or slip is not reliable
 CM_ SG_ 770 WheelSlip "Driven against undriven wheels. rusEFI WheelSlipRatio = 1 + WheelSlip / 100.";
 CM_ BO_ 257 "100 Hz, timeout 100 ms. Module chassis forwards it to the ABS (engine frames 0x280, gear-shift flag of 0x5BA). Silence: the module chassis stops the engine frames and the ABS drops only its traction control.";
 CM_ SG_ 257 ShiftEvent "0 none, 1 upshift (shift cut), 2 downshift (throttle blip), held 50 ms.";
+CM_ SG_ 257 LimitMonitor "Why the ECU limits the engine (throttle 30 %, 4500 rpm): throttle monitor 0x305 silent or not available.";
+CM_ SG_ 257 LimitUpperInjectors "Same limit: PDM reports the upper injectors supply in fault.";
+CM_ SG_ 257 LimitCoolantLow "Coolant level low: rpm limit only.";
+CM_ SG_ 257 LimitEgt "Same limit: an exhaust temperature stayed above 900 C for 1 s. Released below 850 C with the pedal lifted, or engine stopped.";
+CM_ SG_ 257 LimitOilTemp "Same limit: oil above 140 C for 2 s. Released below 130 C with the pedal lifted, or engine stopped.";
+CM_ SG_ 257 LimitFuelPressure "Same limit: fuel pressure below 320 kPa for 0.5 s above 40 % throttle. Released when the engine stops.";
 CM_ BO_ 771 "100 Hz, timeout 100 ms. ABS state relayed by the module chassis from ABS frames 0x1A0, 0x5A0, 0x4A8 (MK60E5, Z4 GT3 software).";
 CM_ SG_ 771 AsrTarget "ABS torque-reduction target, % of maximum engine torque. 254 = no request.";
 CM_ SG_ 771 MsrTarget "ABS engine drag-torque control target: torque to add, % of maximum engine torque.";
@@ -259,6 +272,7 @@ CM_ SG_ 1282 AfterRunActive "The PDM holds the ECU, water pump and fans after th
 CM_ SG_ 1282 ThrottleCutLatched "The throttle monitor wire cut injectors and coils; latched until the next key cycle.";
 CM_ BO_ 1283 "10 Hz. Health of the PDM itself.";
 CM_ SG_ 1283 CutWireTestSeen "The PDM saw the 10 ms test pulse on the throttle monitor wire since the key was switched on.";
+CM_ SG_ 1283 SettingsModified "The settings stored in the PDM differ from firmware/boards/exige_pdm/reglages.h of the program it runs: tuned with dingoConfig, or version not increased.";
 CM_ SG_ 1283 VitalOutputTrips "Protection trips of outputs 1, 2, 3 and 8 since the key was switched on.";
 CM_ BO_ 773 "100 Hz, timeout 100 ms. Independent throttle monitor of the module chassis (decision D2). The cut itself goes through a wire, never through this message.";
 CM_ SG_ 773 MonitorPedal "Second pedal track. Raw 255 = lost.";
