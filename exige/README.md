@@ -56,7 +56,7 @@ D'où viennent les valeurs :
 
 ### Contrôles avant le premier démarrage, dans l'ordre
 
-1. **Sondes lambda** : vitesse de leurs contrôleurs (une seule fois par carte).
+1. **Sondes lambda** (une seule fois par carte, voir ci-dessous).
 2. **Étalonner** la pédale, les papillons et les deux axes du levier. Vérifier chaque capteur contact mis :
    la pression collecteur doit lire la pression du jour, les températures celle du garage.
 3. **Sorties une par une**, au menu « Bench Test » : chaque bobine et chaque injecteur sur le bon cylindre,
@@ -85,6 +85,31 @@ Tant que le module châssis n'est pas branché, le moteur reste limité à 30 % 
 
 Testé par `unit_tests/tests/test_exige_k18.cpp` : masse d'air et d'essence comparées à la simulation, marge des
 deux rangées d'injecteurs sur toute la plage, limites, noms attendus par les scripts.
+
+## Sondes lambda : les mettre à la vitesse du bus
+
+Les deux contrôleurs de sonde soudés sur la carte sont sur le même bus CAN que la voiture. Livrés, ils ne parlent
+qu'à 500 kbit/s. Sur notre bus à 1 Mbit/s ils ne se contentent pas de se taire : ils prennent chaque message pour une
+erreur, le signalent, et gênent tout le monde.
+
+L'ECU sait les reprogrammer elle-même à 1 Mbit/s, sans outil :
+
+1. **Au banc, la carte seule** : débrancher les autres modules du CAN ; le bus garde une résistance de fin de ligne.
+2. Alimenter la carte, moteur arrêté, réglage de départ chargé.
+3. TunerStudio, « rusEFI Wideband Tools », bouton « Update to 2026-01 Firmware ». Les deux contrôleurs sont faits ensemble,
+   quel que soit le numéro choisi.
+4. « Ping/Get FW version » pour chacun des deux numéros : ils doivent répondre.
+
+En cas d'échec, couper l'alimentation, la remettre et recommencer : le chargeur des contrôleurs reste intact.
+
+Deux limites à connaître :
+
+- À la mise sous tension, le chargeur des contrôleurs écoute 0,8 s à 500 kbit/s. Il peut gâcher quelques messages au tout début
+  avant de se faire discret. Tous nos modules se remettent seuls d'une telle perturbation.
+- Ces contrôleurs n'ont pas de quartz. Le réglage choisi accepte environ 2 % d'écart d'horloge ; à contrôler au banc,
+  carte chaude, avec la commande `caninfo` de la console (nombre d'erreurs).
+
+Code : `firmware/controllers/can/wideband_update.h`, testé par `unit_tests/tests/test_wideband_update.cpp`.
 
 ## Ce qui est dans le firmware et plus dans les scripts
 

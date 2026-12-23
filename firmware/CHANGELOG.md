@@ -56,6 +56,7 @@ Release template (copy/paste this for new release):
  - Nissan VK56DE (36-1-1) crank and PHASE cam triggers
  - Rover K-Series 4-11-5-12 flywheel trigger
  - Exige K18 base tune on super-uaEFI
+ - On-board wideband controllers can be updated from, and for, a CAN bus at 1 Mbit/s
 
 ### Fixed
  - Injector duty protection also watches the second row of injectors, not only the first one.
