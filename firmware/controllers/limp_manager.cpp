@@ -305,7 +305,8 @@ void LimpManager::updateState(float rpm, efitick_t nowNt) {
 		// - A sustained excursion above maxInjectorDutySustained for a duration of >= maxInjectorDutySustainedTimeout
 		// Only reset once below 20% duty to force the driver to lift off the pedal
 
-		auto injDutyCycle = getInjectorDutyCycle(rpm);
+		// Staged injection: either row of injectors can be the first one to run out of time
+		float injDutyCycle = maxF(getInjectorDutyCycle(rpm), getInjectorDutyCycleStage2(rpm));
 		bool isOverInstantDutyCycle = injDutyCycle > engineConfiguration->maxInjectorDutyInstant;
 		bool isOverSustainedDutyCycle = injDutyCycle > engineConfiguration->maxInjectorDutySustained;
 		bool isUnderLowDuty = injDutyCycle < 20;

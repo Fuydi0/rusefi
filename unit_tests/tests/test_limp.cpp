@@ -123,8 +123,7 @@ TEST(limp, injectorDutyLimitWithSecondStage) {
 	ASSERT_GT(getInjectorDutyCycleStage2(6000), 95);
 	advanceTimeUs(MS2US(100));
 	dut.updateState(6000, getTimeNowNt());
-	// TODO: the saturated second row goes unnoticed and the engine runs lean
-	EXPECT_TRUE(dut.allowInjection());
+	EXPECT_EQ(ClearReason::InjectorDutyCycle, dut.allowInjection().reason);
 }
 
 TEST(limp, testFatalError) {

@@ -62,7 +62,8 @@ bool FuelPumpController::isHardwareConfigurationChanged(engine_configuration_s c
 		|| previous->fuelPumpPinMode != engineConfiguration->fuelPumpPinMode
 		|| previous->fuelPump2Pin != engineConfiguration->fuelPump2Pin
 		|| previous->fuelPump2PinMode != engineConfiguration->fuelPump2PinMode
-		|| previous->fuelPumpPwmFrequency != engineConfiguration->fuelPumpPwmFrequency;
+		|| previous->fuelPumpPwmFrequency != engineConfiguration->fuelPumpPwmFrequency
+		|| previous->exigePdmCanEnabled != engineConfiguration->exigePdmCanEnabled;
 }
 
 void FuelPumpController::stopHardware() {
@@ -90,13 +91,16 @@ void FuelPumpController::initHardware() {
 	m_pid.initPidClass(&engineConfiguration->fuelPumpControl);
 	resetFeedback();
 	m_mode = engineConfiguration->fuelPumpMode;
+	// The power module gets the duty over CAN and drives the pump. The pump output is then its backup wire,
+	// read as on/off: "pump wanted", with no PWM on it.
+	m_isBackupWire = m_mode == fuel_pump_mode_e::Pwm && engineConfiguration->exigePdmCanEnabled;
 	m_hardwareInitialized = true;
 	isSecondaryPumpOn = false;
 	if (!isRunningBenchTest()) {
 		enginePins.fuelPumpRelay.setValue(false);
 		enginePins.fuelPumpRelay2.setValue(false);
 	}
-	if (m_mode == fuel_pump_mode_e::Pwm && isBrainPinValid(engineConfiguration->fuelPumpPin)
+	if (m_mode == fuel_pump_mode_e::Pwm && !m_isBackupWire && isBrainPinValid(engineConfiguration->fuelPumpPin)
 		&& engineConfiguration->fuelPumpPwmFrequency > 0) {
 		m_pwm.emplace("Fuel pump PWM");
 		startSimplePwm(&*m_pwm, "Fuel pump PWM", &engine->scheduler,
@@ -138,7 +142,7 @@ void FuelPumpController::onSlowCallback() {
 	if (!m_hardwareInitialized || isRunningBenchTest()) {
 		return;
 	}
-	if (m_mode == fuel_pump_mode_e::Single || m_mode == fuel_pump_mode_e::Dual) {
+	if (m_mode == fuel_pump_mode_e::Single || m_mode == fuel_pump_mode_e::Dual || m_isBackupWire) {
 		enginePins.fuelPumpRelay.setValue("FP", isFuelPumpOn);
 	}
 	updateDualRelay();

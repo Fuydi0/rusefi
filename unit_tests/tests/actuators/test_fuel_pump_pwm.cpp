@@ -296,13 +296,26 @@ TEST_F(FuelPumpModes, BackupWireOfExternalPowerModule) {
 	pressure(300);
 	expectDuty(50);
 
-	int onCount = 0;
 	for (int ms = 0; ms < 100; ms++) {
 		eth.moveTimeForwardAndInvokeEventsUs(1000);
-		onCount += efiReadPin(Gpio::A0) ? 1 : 0;
+		ASSERT_TRUE(efiReadPin(Gpio::A0)) << ms;
 	}
-	// TODO: the duty also goes to the wire, the other end sees it bouncing
-	EXPECT_NEAR(50, onCount, 5);
+
+	advanceTimeUs(10e6);
+	pump.onSlowCallback();
+	pump.onFastCallback();
+	expectDuty(0);
+	EXPECT_FALSE(efiReadPin(Gpio::A0));
+
+	// without the power module the same output drives the pump itself
+	engineConfiguration->exigePdmCanEnabled = false;
+	configure(fuel_pump_mode_e::Pwm);
+	running();
+	pressure(300);
+	eth.moveTimeForwardAndInvokeEventsUs(11000);
+	EXPECT_TRUE(efiReadPin(Gpio::A0));
+	eth.moveTimeForwardAndInvokeEventsUs(5000);
+	EXPECT_FALSE(efiReadPin(Gpio::A0));
 }
 
 TEST_F(FuelPumpModes, BurnChangesModePinAndFrequencyWithoutOldPwmEvents) {

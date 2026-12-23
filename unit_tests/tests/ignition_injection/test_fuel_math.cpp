@@ -594,8 +594,12 @@ TEST(FuelMath, IdleVeTableMapSensorLost) {
 	EXPECT_NEAR(dut.getVe(1000, 2, false), 0.42f, EPS2D);
 
 	Sensor::setInvalidMockValue(SensorType::Map);
-	// TODO: a lost sensor reads as full vacuum, the leanest row: three times less fuel, the engine stalls
-	EXPECT_NEAR(dut.getVe(1000, 2, false), 0.14f, EPS2D);
+	// back to the main table, not the leanest row of the idle one
+	EXPECT_NEAR(dut.getVe(1000, 2, false), 0.35f, EPS2D);
+
+	// the other load axes do not need the sensor
+	engineConfiguration->idleVeOverrideMode = VE_None;
+	EXPECT_NEAR(dut.getVe(1000, 80, false), 0.42f, EPS2D);
 }
 
 TEST(FuelMath, VeSwitchTable) {

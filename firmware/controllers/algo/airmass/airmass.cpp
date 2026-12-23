@@ -68,9 +68,12 @@ float AirmassVeModelBase::getVe(float rpm, float load, bool postState) const {
 
 #if EFI_IDLE_CONTROL
 	auto tps = Sensor::get(SensorType::DriverThrottleIntent);
+	// An idle table looked up by manifold pressure is useless without that pressure: a lost sensor reads zero, which
+	// selects the leanest row and stalls the engine. The main table does not need it.
+	const bool isIdleVeLoadKnown = engineConfiguration->idleVeOverrideMode != VE_MAP || Sensor::get(SensorType::Map);
 	// get VE from the separate table for Idle if idling
 	if (engine->module<IdleController>()->isIdlingOrTaper() &&
-		tps && engineConfiguration->useSeparateVeForIdle) {
+		tps && engineConfiguration->useSeparateVeForIdle && isIdleVeLoadKnown) {
 		idleVeLoad = getVeLoadAxis(engineConfiguration->idleVeOverrideMode, load);
 
 		percent_t idleVe = interpolate3d(
