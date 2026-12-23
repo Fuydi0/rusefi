@@ -134,6 +134,45 @@ TEST(LTFT, pausedDuringTwoStepLaunch)
 	ASSERT_LTFT_RESULT(ltft.getTrims(rpm, load), 1.15f, 1.15f);
 }
 
+TEST(LTFT, pausedWhenThrottlePositionLost)
+{
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+
+	LtftState ltftState;
+	LongTermFuelTrim ltft;
+
+	// reset to zero
+	ltftState.load();
+	ltft.init(&ltftState);
+
+	engineConfiguration->ltft.enabled = true;
+	engineConfiguration->ltft.correctionEnabled = true;
+	engineConfiguration->ltft.deadband = 0.5; // %
+	engineConfiguration->ltft.maxAdd = 15.0; // %
+	engineConfiguration->ltft.timeConstant[ftRegionIdle] = 30; // seconds
+	engineConfiguration->fuelAlgorithm = engine_load_mode_e::LM_ALPHA_N;
+	engineConfiguration->alphaNMapFallbackVe = 80;
+
+	float rpm = config->veRpmBins[0];
+	float load = config->veLoadBins[0];
+	ClosedLoopFuelResult clInput;
+
+	clInput.region = ftRegionIdle;
+	clInput.banks[0] = clInput.banks[1] = 1.5;
+
+	// Fuel from a rough estimate on MAP: its error must not end up in the trims
+	Sensor::resetMockValue(SensorType::Tps1);
+	ITERATE_TIME(100, ltft.learn(clInput, rpm, load))
+	EXPECT_FALSE(ltft.ltftLearning);
+	ASSERT_LTFT_RESULT(ltft.getTrims(rpm, load), 1.0, 1.0);
+
+	// Throttle position back - learning resumes
+	Sensor::setMockValue(SensorType::Tps1, 10);
+	ITERATE_TIME(100, ltft.learn(clInput, rpm, load))
+	EXPECT_TRUE(ltft.ltftLearning);
+	ASSERT_LTFT_RESULT(ltft.getTrims(rpm, load), 1.15f, 1.15f);
+}
+
 TEST(LTFT, testSlowCallbackLoadError) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 

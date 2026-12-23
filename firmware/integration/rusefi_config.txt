@@ -107,7 +107,7 @@
 ! This is the version of the data stored in flash configuration
 ! Any time an incompatible change is made to the configuration format stored in flash,
 ! update this string to the current date!
-#define FLASH_DATA_VERSION 261107
+#define FLASH_DATA_VERSION 261222
 
 ! Remove next line when Java toolset gets adjusted to load those from json config into VariablesRegistry
 ! Also remove file integration/generated/rusefi_config_generated_enums.txt
@@ -1867,7 +1867,7 @@ uint8_t autoscale knockFuelTrim;Maximum Amount of Fuel trim when knock;"%", 1, 0
 	bit keepIdleSolenoidWhenStopped,"enabled","disabled";By default the idle solenoid is switched off whenever the engine is not turning, to be quieter and save power. Enable this to keep driving it to the position the idle controller asks for, which at zero RPM is the cranking curve for the current coolant temperature - for valves which need to rest somewhere other than de-energized. The valve is only driven for a minute after the engine stops turning, then switched off anyway to protect the coil and the battery.
 	bit canSnifferIncludeBus,"Yes","No";Include CAN bus in trace using Elmue SLCAN prefixes (CAN1: none, CAN2: &, CAN3: $). Disable for standard SLCAN clients such as SavvyCAN or slcand. Reconnect the sniffer after changing this setting.
 	bit alphaNUseAirboxPressure,"yes","no";When set to yes, Alpha-N airmass scales with the measured airbox pressure (AirboxPressure sensor, usually set from Lua over CAN) instead of a fixed standard atmosphere. Falls back to barometric pressure, then to standard atmosphere, when the airbox sensor is invalid.
-	bit unusedBit_Fancy6
+	bit exigePdmCanEnabled,"yes","no";Exige project: send the command frame of the power distribution module (CAN 0x100, 50 Hz) from the firmware, so that a Lua script error cannot stop the fuel pump.
 	bit unusedBit_Fancy7
 	bit unusedBit_Fancy8
 	bit unusedBit_Fancy9
@@ -1999,6 +1999,12 @@ end_struct
 ! historically 'unusedOftenChangesDuringFirmwareUpdate' was here - now that's just an anchor reminding where to insert new fields
 
 	uint16_t launchRpmThreshold;Launch RPM Threshold: when above 0, launch only engages if the activation switch (button/clutch) is pressed at or below this RPM, and stays latched while held - even past this RPM. This lets a standing launch (switch pressed low, revved up) coexist with flat shift / torque reduction (switch blipped high during an upshift). 0 disables the gate (legacy behavior).;"rpm", 1, 0, 0, 20000, 0
+
+	! --- What the engine runs on when a sensor is lost ---
+	uint8_t alphaNMapFallbackVe;Alpha-N only. When the throttle position sensor is lost, keep the engine running on measured MAP with this fixed volumetric efficiency instead of stopping it, and limit RPM to the value below. Choose a high value: running rich brings the car home, running lean damages the engine. 0 disables the fallback and the engine stops with the sensor.;"%", 1, 0, 0, 150, 0
+	uint8_t flexFallbackEthanol;Ethanol content used to compute fuel when the flex fuel sensor is lost and nothing was measured since the ECU was powered on. After a first good reading, the last measured content is used instead: the fuel in the tank does not change while driving. 0 disables the fallback: fuel is computed for the primary fuel, which is dangerously lean if the tank holds E85.;"%", 1, 0, 0, 100, 0
+	uint16_t alphaNMapFallbackRpmLimit;Fuel is cut above this RPM while the engine runs without its throttle position sensor (see the Alpha-N MAP fallback).;"rpm", 1, 0, 0, 20000, 0
+	uint16_t limpRpmLimit;RPM limit used by the Lua script when it asks for reduced performance, for example on low coolant level. Read with getCalibration("limpRpmLimit").;"rpm", 1, 0, 0, 20000, 0
 
 	! --- Misfire Detection ---
 	bit misfireDetectionEnabled,"enabled","disabled";Misfire Detection: master enable. Active at idle only. Latches check-engine light (P0300) once the count threshold is reached.

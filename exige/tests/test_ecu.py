@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Teste les scripts de l'ECU assemblés comme dans la voiture (tous les fichiers, dans
 l'ordre, avec ecu_main.lua), dans Lua 5.4 avec des imitations des fonctions de rusEFI :
-autorisation du démarreur, après-refroidissement, marche dégradée, valeurs invalides.
+passages de rapport, marche dégradée, valeurs invalides. La commande du PDM (0x100) vient
+du firmware : unit_tests/tests/controllers/can/test_exige_pdm.cpp.
 
     pip install cantools ; apt install lua5.4
     python3 exige/tests/test_ecu.py
@@ -15,28 +16,33 @@ import cantools
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DBC = cantools.database.load_file(os.path.join(RACINE, "can", "exige.dbc"))
-FICHIERS = ["ecu_can_rx.lua", "ecu_pdm_tx.lua", "ecu_shift.lua", "ecu_protect.lua",
-            "ecu_abs.lua", "ecu_main.lua"]
+FICHIERS = ["ecu_can_rx.lua", "ecu_shift.lua", "ecu_protect.lua", "ecu_abs.lua",
+            "ecu_main.lua"]
 LUA = os.environ.get("LUA", "lua5.4")
 
 # pcall, pairs et ipairs n'existent pas dans rusEFI : on les retire ici aussi
 MOCKS = r"""
 sensors = { RPM = 0, AcceleratorPedal = 0, TPS1 = 0, AuxLinear1 = 50, AuxLinear2 = 50, CLT = 80 }
-outputs = { clutchDownState = 0, isFuelPumpOn = 0, fuelPumpDuty = 0, etb1targetWithIdlePosition = 3 }
+outputs = { etb1targetWithIdlePosition = 3 }
+outputReads = 0
+clutch = false
+calibrations = { limpRpmLimit = 4500 }
 published = {}
-etb, etbCalls, fuelCut, frame100 = 0, 0, false, nil
-function txCan(bus, id, ext, data) if id == 0x100 then frame100 = data end end
+etb, etbCalls, fuelCut, shiftCut = 0, 0, false, false
+function txCan(bus, id, ext, data) end
 function canRxAdd(id) end
 function setTickRate(r) end
 function findSetting(name, default) return default end
 function findCurveIndex(name) return nil end
 function findTableIndex(name) return nil end
 function getSensor(name) return sensors[name] end
-function getOutput(name) return outputs[name] end
+function getOutput(name) outputReads = outputReads + 1 ; return outputs[name] end
+function getDigital(i) if i == 0 then return clutch end end
+function getCalibration(name) return calibrations[name] or 4294967295 end
 function setEtbAdd(v) etb = v ; etbCalls = etbCalls + 1 end
 function setTimingAdd(v) end
 function setFuelDisabled(v) fuelCut = v end
-function setTorqueReductionState(a) end
+function setTorqueReductionState(a) shiftCut = a end
 Sensor = { new = function(name)
   return { setTimeout = function() end, set = function(self, v) published[name] = v + 0 end }
 end }
@@ -94,47 +100,40 @@ class Voiture:
             raise AssertionError(r.stderr)
         return r.stdout.split("\n")[:len(expressions)]
 
-    def commande_pdm(self):
-        octets = self.lire(*["frame100[%d]" % i for i in range(1, 9)])
-        return DBC.decode_message(0x100, bytes(int(float(o)) for o in octets), decode_choices=False)
 
+class Passage(unittest.TestCase):
+    """Coup de gaz au rétrogradage et coupure au passage montant, levier lu à chaque pas."""
 
-class Demarreur(unittest.TestCase):
-    def test_autorise_embrayage_enfonce_moteur_arrete_puis_lance(self):
-        v = Voiture().lua("outputs.clutchDownState = 1").tourne(2)
-        self.assertEqual(v.commande_pdm()["StartAllowed"], 1)
-        v = Voiture().lua("outputs.clutchDownState = 1; sensors.RPM = 250").tourne(2)
-        self.assertEqual(v.commande_pdm()["StartAllowed"], 1, "reste vrai pendant le lancement")
-        self.assertEqual(v.commande_pdm()["EngineRunning"], 1)
+    def retrograde(self, contacteur=True, embrayage=100, pas=1):
+        """3 -> 2 au freinage, 5 000 puis 4 000 tr/min ; embrayage = None : 0x301 muet."""
+        v = Voiture().lua("clutch = %s; sensors.RPM = 5000" % str(contacteur).lower())
+        for sel, eng, rpm in ((50, 90, 5000), (50, 50, 5000)) + ((10, 10, 4000),) * pas:
+            v.lua("sensors.AuxLinear1, sensors.AuxLinear2, sensors.RPM = %d, %d, %d" % (sel, eng, rpm))
+            if embrayage is not None:
+                v.trame(0x301, ClutchPosition=embrayage)
+            v.tourne(1)
+        return v
 
-    def test_refuse_moteur_tournant_ou_embrayage_relache(self):
-        v = Voiture().lua("outputs.clutchDownState = 1; sensors.RPM = 900").tourne(2)
-        self.assertEqual(v.commande_pdm()["StartAllowed"], 0)
-        self.assertEqual(Voiture().tourne(2).commande_pdm()["StartAllowed"], 0)
+    def test_coup_de_gaz_si_contacteur_et_position_sont_d_accord(self):
+        self.assertEqual(float(self.retrograde().lire("etb")[0]), 30)
+        for cas in (dict(contacteur=False), dict(embrayage=0), dict(embrayage=60), dict(embrayage=None)):
+            self.assertEqual(float(self.retrograde(**cas).lire("etb")[0]), 0, cas)
 
+    def test_position_invalide_pas_de_coup_de_gaz(self):
+        v = Voiture().lua("clutch = true").brut(0x301, [0, 0, 0, 0, 0xFF, 0xFF, 0, 1])
+        self.assertEqual(v.lire("clutchPedal.position", "clutchPedal.age"), ["nil", "0"])
 
-class ApresRefroidissement(unittest.TestCase):
-    def coupe(self, clt):
-        return Voiture().lua("sensors.CLT = %s" % clt).trame(0x502, PdmState=0)
+    def test_coupure_bornee_a_une_demi_seconde(self):
+        v = Voiture().lua("clutch = false; sensors.RPM = 6000; sensors.AcceleratorPedal = 90")
+        v.lua("sensors.AuxLinear1, sensors.AuxLinear2 = 10, 10").tourne(1)
+        v.lua("sensors.AuxLinear2 = 50").tourne(50)
+        self.assertEqual(v.lire("shiftCut"), ["true"])
+        self.assertEqual(v.tourne(1).lire("shiftCut"), ["false"])
 
-    def test_eau_chaude_contact_coupe(self):
-        self.assertEqual(self.coupe(100).tourne(2).commande_pdm()["AfterRunRemaining"], 300)
-
-    def test_eau_froide_rien(self):
-        self.assertEqual(self.coupe(85).tourne(2).commande_pdm()["AfterRunRemaining"], 0)
-
-    def test_temperature_perdue_on_refroidit(self):
-        self.assertEqual(self.coupe("nil").tourne(2).commande_pdm()["AfterRunRemaining"], 300)
-
-    def test_contact_mis_rien(self):
-        v = Voiture().lua("sensors.CLT = 110").trame(0x502, PdmState=2).tourne(2)
-        self.assertEqual(v.commande_pdm()["AfterRunRemaining"], 0)
-
-    def test_s_arrete_quand_l_eau_a_refroidi_ou_au_bout_du_temps(self):
-        v = self.coupe(100).tourne(2).lua("sensors.CLT = 87").tourne(4)
-        self.assertEqual(v.commande_pdm()["AfterRunRemaining"], 0)
-        v = self.coupe(100).lua("for i = 1, 31000 do onTick() end")
-        self.assertEqual(v.commande_pdm()["AfterRunRemaining"], 0)
+    def test_aide_bornee_meme_pendant_un_coup_de_gaz(self):
+        """Marche dégradée : la limite porte sur la somme, dans le même pas."""
+        v = self.retrograde().lua("outputs.etb1targetWithIdlePosition = 10").tourne(1, surveillance=2)
+        self.assertEqual(float(v.lire("etb")[0]), 20)
 
 
 class MarcheDegradee(unittest.TestCase):
@@ -171,6 +170,18 @@ class MarcheDegradee(unittest.TestCase):
         v = Voiture().lua(self.PLEIN).trame(0x502, PdmState=2, CoolantLevelLow=1).tourne(2)
         etb, coupe = v.lire("etb", "fuelCut")
         self.assertEqual((float(etb), coupe), (0, "true"))
+
+    def test_limite_de_regime_reglable(self):
+        for reglage, regime, coupe in (("4500", 4400, "false"), ("4000", 4400, "true"),
+                                       ("nil", 4400, "false"), ("nil", 4600, "true"), ("0", 4400, "false")):
+            v = Voiture().lua("calibrations.limpRpmLimit = %s; sensors.RPM = %d" % (reglage, regime))
+            v.trame(0x502, PdmState=2, CoolantLevelLow=1).tourne(2)
+            self.assertEqual(v.lire("fuelCut"), [coupe], (reglage, regime))
+
+    def test_lecture_couteuse_une_fois_par_pas_et_seulement_en_marche_degradee(self):
+        v = Voiture().lua(self.PLEIN)
+        self.assertEqual(v.tourne(20).lua("n = outputReads").tourne(10, surveillance=2).lire("n", "outputReads"),
+                         ["0", "10"])
 
     def test_cible_illisible_le_regime_reste_limite(self):
         """getOutput rend un grand nombre quand le nom n'existe pas dans le firmware."""

@@ -21,7 +21,7 @@ LUA = os.environ.get("LUA", "lua5.4")
 MOCKS = r"""
 log = {}
 sensors = { RPM = 3000, AcceleratorPedal = 0, TPS1 = 0, AuxLinear1 = 50, AuxLinear2 = 50 }
-outputs = { clutchDownState = 0 }
+outputs = {}
 etb, timing = 0, 0
 function note(s) log[#log + 1] = s end
 function txCan(bus, id, ext, data)
@@ -36,7 +36,9 @@ function findCurveIndex(name) return nil end
 function findTableIndex(name) return nil end
 function getSensor(name) return sensors[name] end
 function getOutput(name) return outputs[name] or 0 end
+function getDigital(i) return false end
 function setEtbAdd(v) etb = v end
+function pas() readInputs() updateAbs() end
 function setTimingAdd(v) timing = v end
 function setTorqueReductionState(a) note("CUT " .. tostring(a)) end
 Sensor = { new = function(name) return { setTimeout = function() end, set = function() end } end }
@@ -83,40 +85,40 @@ def frames101(lines):
 
 class LiaisonAbs(unittest.TestCase):
     def test_frein_moteur_ouvre_le_papillon_pied_leve(self):
-        lines = run([status(1, msr=True, msr_pct=19.5), "updateAbs()"])
+        lines = run([status(1, msr=True, msr_pct=19.5), "pas()"])
         self.assertAlmostEqual(value(lines, "ETB"), 19.5 * 0.3, places=1)
 
     def test_frein_moteur_ignore_pied_sur_l_accelerateur(self):
-        lines = run(["sensors.AcceleratorPedal = 30", status(1, msr=True, msr_pct=19.5), "updateAbs()"])
+        lines = run(["sensors.AcceleratorPedal = 30", status(1, msr=True, msr_pct=19.5), "pas()"])
         self.assertEqual(value(lines, "ETB"), 0)
 
     def test_etat_abs_trop_vieux_ignore(self):
-        lines = run([status(1, msr=True, msr_pct=19.5)] + ["updateAbs()"] * 12)
+        lines = run([status(1, msr=True, msr_pct=19.5)] + ["pas()"] * 12)
         self.assertEqual(value(lines, "ETB"), 0)
 
     def test_coup_de_gaz_et_frein_moteur_s_additionnent(self):
-        lines = run([status(1, msr=True, msr_pct=10), "updateAbs()", "setEtbAdd(5)"])
+        lines = run([status(1, msr=True, msr_pct=10), "setEtbAdd(5)", "pas()"])
         self.assertAlmostEqual(value(lines, "ETB"), 5 + 3, places=1)
-        lines = run([status(1, msr=True, msr_pct=10), "updateAbs()", "setEtbAdd(5)", "setEtbAdd(0)"])
+        lines = run([status(1, msr=True, msr_pct=10), "setEtbAdd(5)", "pas()", "setEtbAdd(0)", "pas()"])
         self.assertAlmostEqual(value(lines, "ETB"), 3, places=1)
 
     def test_baisse_de_couple_asr(self):
-        lines = run([status(1, asr=True, asr_pct=60), "updateAbs()"])
+        lines = run([status(1, asr=True, asr_pct=60), "pas()"])
         self.assertAlmostEqual(value(lines, "TIMING"), -8.0, places=0)
-        lines = run([status(1), "updateAbs()"])
+        lines = run([status(1), "pas()"])
         self.assertEqual(value(lines, "TIMING"), 0)
 
     def test_evenements_de_rapport_dans_0x101(self):
-        lines = run(["setTorqueReductionState(true)", "updateAbs()"])
+        lines = run(["setTorqueReductionState(true)", "pas()"])
         self.assertEqual(frames101(lines)[-1]["ShiftEvent"], 1)
-        lines = run(["setEtbAdd(4)", "updateAbs()"])
+        lines = run(["setEtbAdd(4)", "pas()"])
         self.assertEqual(frames101(lines)[-1]["ShiftEvent"], 2)
-        lines = run(["setEtbAdd(4)"] + ["updateAbs()"] * 6)
+        lines = run(["setEtbAdd(4)"] + ["pas()"] * 6)
         self.assertEqual(frames101(lines)[-1]["ShiftEvent"], 0, "tenu 50 ms puis remis à 0")
         self.assertIn("CUT true", run(["setTorqueReductionState(true)"]))
 
     def test_couple_estime(self):
-        lines = run(["sensors.TPS1 = 40", "updateAbs()"])
+        lines = run(["sensors.TPS1 = 40", "pas()"])
         f = frames101(lines)[-1]
         self.assertEqual(f["EngineTorque"], 40)
 

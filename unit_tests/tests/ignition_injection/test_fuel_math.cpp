@@ -168,6 +168,42 @@ TEST(AirmassModes, AlphaNFailedTps) {
 	EXPECT_EQ(result.CylinderAirmass, 0);
 }
 
+TEST(AirmassModes, AlphaNFailedTpsWorkingMap) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	engineConfiguration->displacement = 4.0f;
+	engineConfiguration->cylindersCount = 4;
+	StrictMock<MockVp3d> veTable;
+	AlphaNAirmass dut(veTable);
+
+	Sensor::resetMockValue(SensorType::Tps1);
+	Sensor::setMockValue(SensorType::Map, 40);
+
+	// Fallback not enabled in the tune: the engine stops although MAP could keep it running
+	EXPECT_EQ(dut.getAirmass(1200, false).CylinderAirmass, 0);
+
+	engineConfiguration->alphaNMapFallbackVe = 80;
+	Sensor::setMockValue(SensorType::Iat, 20);
+	auto result = dut.getAirmass(1200, true);
+	// Mass of 1 liter of air at standard atmosphere and 20 C, scaled by pressure and VE
+	mass_t expectedAirmass = 1.2047f * 0.8f * 40 / STD_ATMOSPHERE;
+	EXPECT_NEAR(result.CylinderAirmass, expectedAirmass, 5e-4);
+	// Load axis of the ignition and lambda tables: share of atmospheric pressure
+	EXPECT_NEAR(result.EngineLoadPercent, 100 * 40 / STD_ATMOSPHERE, 0.01f);
+	EXPECT_FLOAT_EQ(engine->engineState.currentVe, 80);
+
+	// Cold air is denser, with or without alphaNUseIat
+	Sensor::setMockValue(SensorType::Iat, 0);
+	EXPECT_NEAR(dut.getAirmass(1200, false).CylinderAirmass, expectedAirmass * (273.0f + 20) / 273, 1e-3);
+
+	// Throttle stuck open: the load never leaves the tables
+	Sensor::setMockValue(SensorType::Map, 103);
+	EXPECT_FLOAT_EQ(dut.getAirmass(1200, false).EngineLoadPercent, 100);
+
+	// MAP lost too: nothing left to measure the air with
+	Sensor::resetMockValue(SensorType::Map);
+	EXPECT_EQ(dut.getAirmass(1200, false).CylinderAirmass, 0);
+}
+
 TEST(AirmassModes, MafNormal) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	engineConfiguration->cylindersCount = 4;

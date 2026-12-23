@@ -5,7 +5,9 @@ l'ECU disent la même chose (correction 1.8 des audits).
 - exige/capteurs.csv : copie du tableau « Répartition des capteurs » de l'onglet
   Architecture électronique du pilotage, qui est la liste maîtresse.
 - exige/can/exige.dbc : messages CAN du projet.
-- exige/lua/ecu_can_rx.lua et ecu_pdm_tx.lua : messages lus et envoyés par l'ECU.
+- exige/lua/ecu_can_rx.lua : messages des autres boîtiers lus par le script de l'ECU.
+- firmware/controllers/can/exige_pdm.h : numéros des messages échangés avec le PDM
+  par le firmware.
 
 Sans dépendance : python3 exige/tests/verifier.py (depuis la racine du dépôt).
 Si cantools est installé, le DBC est aussi chargé par cantools.
@@ -21,7 +23,7 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSV = os.path.join(RACINE, "capteurs.csv")
 DBC = os.path.join(RACINE, "can", "exige.dbc")
 LUA_RX = os.path.join(RACINE, "lua", "ecu_can_rx.lua")
-LUA_TX = os.path.join(RACINE, "lua", "ecu_pdm_tx.lua")
+PDM_H = os.path.join(os.path.dirname(RACINE), "firmware", "controllers", "can", "exige_pdm.h")
 
 ENTETE = ["Capteur", "Boîtier", "Entrée", "Message CAN", "Signaux DBC", "Pourquoi là"]
 
@@ -226,6 +228,7 @@ ALIAS = {
     "wheelslipratio": "wheelslip",
     "inertiatripped": "inertiaswitchtripped",
     "coolantlow": "coolantlevellow",
+    "position": "clutchposition",
 }
 
 # Bit lu dans un signal de plusieurs bits (un bit par sortie du PDM)
@@ -246,6 +249,7 @@ def lectures(bloc, simples, tableaux):
     """Lectures (fonction, index, échelle, capteur) et bits (octet, bit, nom) d'un traitement Lua."""
     vues = []
     re_set = re.compile(r"(\w+)(?:\[([^\]]+)\])?:set\(.*?\b(u16|s16)\(data, ([^,]+), ([^)]+)\)")
+    re_champ = re.compile(r"\w+\.(\w+) = (u16|s16)\(data, (\d+), ([^)]+)\)")
     re_bit = re.compile(r"\w+\.(\w+) = bit\(data\[(\d+)\], (\d+)\)")
     re_boucle = re.compile(r"for (\w+) = (\d+), (\d+) do(.*?)\n\t\tend", re.S)
 
@@ -266,6 +270,8 @@ def lectures(bloc, simples, tableaux):
     for l in re_set.finditer(reste):
         vues.append(("lecture", l.group(3), evaluer(l.group(4), {}), float(l.group(5)),
                      capteur(l.group(1), l.group(2), {})))
+    for l in re_champ.finditer(reste):
+        vues.append(("lecture", l.group(2), int(l.group(3)), float(l.group(4)), l.group(1)))
     for l in re_bit.finditer(reste):
         vues.append(("bit", int(l.group(2)), int(l.group(3)), l.group(1)))
     return vues
@@ -322,14 +328,12 @@ def verifier_lua(messages):
                 if not ok:
                     ecart("ecu_can_rx.lua lit %s dans 0x%03X octet %d bit %d : le DBC n'y a pas ce signal"
                           % (nom, i, octet - 1, b))
-    tx = open(LUA_TX, encoding="utf-8").read()
-    m = re.search(r"PDM_COMMAND_ID = (0x[0-9A-Fa-f]+)", tx)
-    if not m:
-        ecart("ecu_pdm_tx.lua : PDM_COMMAND_ID introuvable")
-    else:
-        i = int(m.group(1), 16)
-        if i not in messages or messages[i]["emetteur"] != "ECU":
-            ecart("ecu_pdm_tx.lua envoie 0x%03X, absent du DBC ou pas émis par l'ECU" % i)
+    with open(PDM_H, encoding="utf-8") as f:
+        numeros = dict(re.findall(r"EXIGE_PDM_(\w+)_ID = (0x[0-9A-Fa-f]+);", f.read()))
+    for nom, emetteur in (("COMMAND", "ECU"), ("STATUS", "PDM")):
+        i = int(numeros.get(nom, "0"), 16)
+        if i not in messages or messages[i]["emetteur"] != emetteur:
+            ecart("exige_pdm.h : EXIGE_PDM_%s_ID (0x%03X) absent du DBC ou pas émis par %s" % (nom, i, emetteur))
     return len(traitements)
 
 

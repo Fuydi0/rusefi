@@ -12,6 +12,7 @@
 #include "storage.h"
 
 #include "long_term_fuel_trim.h"
+#include "alphan_airmass.h"
 
 #include "board_overrides.h"
 
@@ -125,6 +126,14 @@ void LongTermFuelTrim::learn(ClosedLoopFuelResult clResult, float rpm, float fue
 		ltftLearning = false;
 		return;
 	}
+
+#if EFI_ENGINE_CONTROL
+	// [tag:alpha_n_map_fallback] The load is not a throttle position: learning would spoil the trims
+	if (AlphaNAirmass::isMapFallbackActive()) {
+		ltftLearning = false;
+		return;
+	}
+#endif // EFI_ENGINE_CONTROL
 
 #if EFI_LAUNCH_CONTROL
 	// Pause learning during two-step launch activities: STFT output is frozen while lambda

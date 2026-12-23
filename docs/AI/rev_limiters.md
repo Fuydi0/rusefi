@@ -240,6 +240,11 @@ request a cut. The fault ceiling and permanent permissions are latched for the
 do not reset them. ECU reinitialization clears this RAM state; a continuing
 fault can report again.
 
+`TpsLostRevLimit` (24) is separate and **not latched**: while the Alpha-N MAP
+fallback runs (`[tag:alpha_n_map_fallback]`, throttle position lost), fuel is cut
+above `alphaNMapFallbackRpmLimit` with the `rpmHardLimitHyst` hysteresis. It ends
+as soon as the sensor is valid again.
+
 ETB jam detection requires nonzero `etbJamDetectThreshold` and `etbJamTimeout`,
 and sustained target-versus-observed position error while ignition is on.
 The local `jamDetected` indication can clear when the error clears, but this
@@ -302,6 +307,7 @@ source-review limitation, distinct from the tested launch-specific inhibition.
 | --- | --- |
 | `fuelCutReason`, `sparkCutReason` | Copied from `LimpManager` in the trigger scheduling paths. Code 3 (`HardLimit`, displayed as "RPM limit") identifies the main hard cut. |
 | Cut code 4 (`EtbJammedRevLimit`, "ETB RPM limit") | Fault fuel cut above 1500 RPM after an ETB jam; **not** the configurable throttle taper. |
+| Cut code 24 (`TpsLostRevLimit`, "TPS lost RPM limit") | Throttle position lost in Alpha-N, engine running on MAP: fuel cut above `alphaNMapFallbackRpmLimit`. |
 | Cut code 9 (`LaunchCut`, "launch control") | Native launch full-cut request, separate from launch spark skipping. |
 | Cut code 15 (`Lua`) | A Lua full-cut request was the first transient reason. |
 | Cut code 1 (`Fatal`) / 20 (`FatalErrorRevLimit`) | Fatal permanent prohibition normally reports 1. The separate zero-RPM fault-ceiling reason is 20, normally masked by the permanent prohibition. |

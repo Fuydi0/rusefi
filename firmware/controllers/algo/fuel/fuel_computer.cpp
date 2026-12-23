@@ -51,8 +51,8 @@ float FuelComputer::getStoichiometricRatio() const {
 		return 0;
 	}
 
-	// A missing or invalid ethanol reading cannot select the secondary fuel.
-	auto flex = Sensor::get(SensorType::FuelEthanolPercent);
+	// Without a sensor nor a fallback, the secondary fuel cannot be selected.
+	auto flex = engine->module<FlexFuelContent>()->get();
 	if (!flex) {
 		return primary;
 	}

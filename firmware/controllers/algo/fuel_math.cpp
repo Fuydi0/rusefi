@@ -75,8 +75,8 @@ float getCrankingFuel3(float baseFuel, uint32_t revolutionCounterSinceStart) {
 	float coolantMult;
 
 	if (engineConfiguration->flexCranking && Sensor::hasSensor(SensorType::FuelEthanolPercent)) {
-		// If the flex sensor has failed, default to 50% ethanol.
-		auto flex = Sensor::get(SensorType::FuelEthanolPercent).value_or(50);
+		// If the flex sensor has failed and the tune has no fallback, default to 50% ethanol.
+		auto flex = engine->module<FlexFuelContent>()->get().value_or(50);
 
 		coolantMult = interpolate3d(
 			config->crankingFuelFlexTable,

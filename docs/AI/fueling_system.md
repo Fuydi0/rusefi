@@ -22,6 +22,27 @@ The rusEFI fueling system is a mass-based model that translates configuration an
 16. **Output Logic**: Pulse width is clamped and synchronized with the engine phase.
 17. **Hardware Driver**: MOSFETs/GDI drivers fire the physical injectors.
 
+## Sensor loss fallbacks
+
+Both are off by default (setting at 0), which keeps the behavior of a tune that
+does not know them.
+
+- **Throttle position lost in Alpha-N** `[tag:alpha_n_map_fallback]`: the VE table
+  has no usable axis. With `alphaNMapFallbackVe` at 0, or without MAP, the airmass
+  is zero and the engine stops. Otherwise `AlphaNAirmass` applies that fixed VE to
+  the measured MAP and to IAT (always, even without `alphaNUseIat`). The load given
+  to the ignition and lambda tables is MAP over the reference pressure, capped at
+  100: with individual throttles it reads higher than the real opening, so less
+  advance and a richer target. `LimpManager` cuts fuel above
+  `alphaNMapFallbackRpmLimit`, and LTFT learning is paused.
+- **Ethanol sensor lost** `[tag:flex_fuel_fallback]`: `FlexFuelContent::get()` gives
+  every *fuel* calculation the last value measured since power-on, else
+  `flexFallbackEthanol`. With the setting at 0, stoichiometry falls back to the
+  primary fuel (far too lean if the tank holds E85) and the other flex tables to
+  50 %. *Ignition* blends keep reading the raw sensor and drop their ethanol part,
+  so the base ignition table must be safe on gasoline and ethanol may only add
+  advance through a blend.
+
 ## Injection Timing Reference
 
 `[tag:injection_timing_reference]` The `injectionPhase` table uses crankshaft

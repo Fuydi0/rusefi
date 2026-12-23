@@ -148,7 +148,6 @@ TESTS_SRC_CPP = \
 	tests/lua/test_lua_vag.cpp \
 	tests/lua/test_lua_honda.cpp \
 	tests/lua/test_lua_exige_can.cpp \
-	tests/lua/test_lua_exige_pdm.cpp \
 	tests/lua/test_lua_exige_shift.cpp \
 	tests/lua/test_lua_hd.cpp \
 	tests/lua/test_lua_kia.cpp \
@@ -271,6 +270,7 @@ TESTS_SRC_CPP = \
 	tests/controllers/can/test_can_msg_tx.cpp \
 	tests/controllers/can/test_can_serial.cpp \
 	tests/controllers/can/test_can_wideband.cpp \
+	tests/controllers/can/test_exige_pdm.cpp \
 	tests/controllers/can/test_obd2.cpp \
 	tests/controllers/can/test_uds.cpp \
 	tests/controllers/test_long_term_fuel_trim.cpp \

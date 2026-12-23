@@ -57,6 +57,7 @@ bool isOpenBltCanFrame(const CANRxFrame& frame) {
 #include "uds.h"
 #include "can_sensor.h"
 #include "can_vss.h"
+#include "exige_pdm.h"
 #include "rusefi_wideband.h"
 #include "board_overrides.h"
 /**
@@ -259,6 +260,10 @@ void processCanRxMessage(const size_t busIndex, const CANRxFrame &frame, efitick
 	// TODO use call_board_override
 	if (custom_board_can_rx.has_value()) {
 		custom_board_can_rx.value()(busIndex, frame, nowNt);
+	}
+
+	if (engineConfiguration->exigePdmCanEnabled) {
+		processExigePdmStatus(busIndex, frame);
 	}
 
     // see AemXSeriesWideband as an example of CanSensorBase/CanListener

@@ -48,6 +48,7 @@
 #include "harley_acr.h"
 #include "dfco.h"
 #include "fuel_computer.h"
+#include "flex_fuel_content.h"
 #include "advance_map.h"
 #include "ignition_state.h"
 #include "sensor_checker.h"
@@ -201,6 +202,7 @@ public:
         BoostController,
 #endif // EFI_BOOST_CONTROL
         TpsAccelEnrichment,
+        FlexFuelContent,
 #if EFI_LAUNCH_CONTROL
 #if EFI_ENGINE_CONTROL
         NitrousController,

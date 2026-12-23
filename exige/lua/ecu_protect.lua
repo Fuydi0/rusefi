@@ -16,8 +16,11 @@
 -- Moteur arrete, elle ne l'est pas : le module chassis doit voir les papillons ouverts en
 -- grand pour s'etalonner, et tant qu'il ne l'est pas il s'annonce indisponible.
 --
--- Les 8 reglages de script sont pris par le levier : les limites se changent ici.
-local limitRpm = 4500
+-- Regime limite : reglage limpRpmLimit (page Limits, « Reduced performance RPM limit »),
+-- relu a chaque pas. Absent ou hors de ces bornes : 4 500 tr/min.
+local DEFAULT_LIMIT_RPM = 4500
+local MIN_LIMIT_RPM = 1500
+local MAX_LIMIT_RPM = 9000
 -- Ecart de reprise, pour ne pas couper et reprendre a chaque tour
 local limitHysteresis = 200
 
@@ -29,11 +32,18 @@ local rpmCut = false
 -- Ouverture maximale permise (%), nil si aucune limite. Lue par ecu_abs.lua.
 throttleCap = nil
 
+local function limpRpmLimit()
+	local value = getCalibration("limpRpmLimit")
+	if value == nil or value < MIN_LIMIT_RPM or value > MAX_LIMIT_RPM then
+		return DEFAULT_LIMIT_RPM
+	end
+	return value
+end
+
 function updateProtection()
-	monitorStatus.age = monitorStatus.age + 1
 	local monitorOk = monitorStatus.age <= monitorTimeoutTicks and monitorStatus.state == 1
 	throttleCap = nil
-	local rpm = getSensor("RPM")
+	local rpm = inputs.rpm
 	if rpm ~= 0 and (not monitorOk or pdmStatus.upperInjectorsFault) then
 		throttleCap = limpThrottle
 	end
@@ -41,6 +51,7 @@ function updateProtection()
 	if throttleCap == nil and not pdmStatus.coolantLow then
 		rpmCut = false
 	else
+		local limitRpm = limpRpmLimit()
 		rpm = rpm or 0
 		if rpm > limitRpm then
 			rpmCut = true

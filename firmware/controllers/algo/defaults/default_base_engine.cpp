@@ -431,6 +431,8 @@ void setDefaultBaseEngine() {
 	// Limits and Fallbacks
 	engineConfiguration->rpmHardLimit = 7000;
 	engineConfiguration->rpmHardLimitHyst = 50;
+	engineConfiguration->alphaNMapFallbackRpmLimit = 3000;
+	engineConfiguration->limpRpmLimit = 4500;
 	engineConfiguration->cutFuelOnHardLimit = true;
 	engineConfiguration->cutSparkOnHardLimit = true;
 	engineConfiguration->etbRevLimitRange = 250;
