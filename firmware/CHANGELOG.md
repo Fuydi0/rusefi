@@ -54,8 +54,14 @@ Release template (copy/paste this for new release):
  - 36-2-2 Suzuki trigger
  - better MLVLG v2 support: logs have embedded tune
  - Nissan VK56DE (36-1-1) crank and PHASE cam triggers
+ - Rover K-Series 4-11-5-12 flywheel trigger
+ - Exige K18 base tune on super-uaEFI
+ - On-board wideband controllers can be updated from, and for, a CAN bus at 1 Mbit/s
 
 ### Fixed
+ - Injector duty protection also watches the second row of injectors, not only the first one.
+ - Alpha-N with an idle VE table against manifold pressure falls back to the main VE table when the MAP sensor is lost, instead of the leanest idle row.
+ - With an Exige power module on CAN, the fuel pump output is a steady backup wire instead of a PWM signal.
  - A failed configured A/C pressure sensor no longer re-enables the compressor after a pressure cut.
  - VVT activation delay honors the full configured millisecond value, including fractions of a second.
  - Ignition schedule rebuilds now discharge the coil charged before its output mapping changed.

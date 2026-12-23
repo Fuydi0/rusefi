@@ -1,7 +1,7 @@
 # Projet Exige S1
 
 Ce dossier regroupe ce qui est propre à la Lotus Exige S1 à moteur K-Series :
-scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
+scripts Lua de l'ECU (super-uaEFI) et mode d'emploi du réglage de départ.
 
 - `lua/ecu_can_rx.lua` : réception des messages CAN des autres boîtiers
   (module d'entrées moteur, module châssis, PDM), selon la table des messages CAN du projet. Une valeur
@@ -29,6 +29,88 @@ scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
 - `lua/ecu_main.lua` : boucle principale (`onTick`), qui appelle les autres
   parties 100 fois par seconde.
 
+## Réglage de départ de l'ECU
+
+`firmware/config/engines/exige_k18.cpp` contient tout le réglage de départ. Il sert au premier
+démarrage et aux premiers passages au banc : ce n'est pas un réglage fini.
+
+**Le charger** : dans TunerStudio, menu Controller, « Base Tunes », bouton « Exige K18 » ;
+se reconnecter, puis coller le script Lua (la mise bout à bout décrite plus bas), enregistrer et redémarrer l'ECU.
+Charger ce réglage efface celui qui est dans l'ECU, étalonnages compris.
+
+**L'injection est coupée exprès.** Elle ne se rallume (ligne « Injection » des réglages d'injection)
+qu'une fois l'avance contrôlée à la lampe stroboscopique.
+
+D'où viennent les valeurs :
+
+| Partie | Origine |
+|---|---|
+| Remplissage, pleine ouverture, 3 500 à 8 000 tr/min | Simulation du moteur (10 points) |
+| Remplissage, tout le reste | Estimé par un calcul, à 3 % près au-dessus de 65 % de papillon, 10 % au-dessus de 30 %, 35 % fermé |
+| Débit et temps morts des 8 injecteurs | Mesurés |
+| Avance | Prudente, celle de l'essence ; à monter au banc |
+| Richesse | 0,95 à faible charge, 0,85 à pleine charge |
+| Régime maximal | 7 300 tr/min, celui de la distribution d'origine ; ne monter qu'avec des ressorts, des bielles et un carter prévus pour |
+| Pression d'huile minimale | Valeurs du manuel, avec de la marge |
+| Ralenti, départ à froid, enrichissements | Estimés |
+
+### Contrôles avant le premier démarrage, dans l'ordre
+
+1. **Sondes lambda** (une seule fois par carte, voir ci-dessous).
+2. **Étalonner** la pédale, les papillons et les deux axes du levier. Vérifier chaque capteur contact mis :
+   la pression collecteur doit lire la pression du jour, les températures celle du garage.
+3. **Sorties une par une**, au menu « Bench Test » : chaque bobine et chaque injecteur sur le bon cylindre,
+   **les deux rangées**, l'ordre d'allumage étant 1-3-4-2.
+4. **Cible du vilebrequin** : au démarreur, sans injection, l'ECU doit afficher un régime stable. Si elle voit des dents
+   sans jamais se synchroniser, le volant est l'autre modèle : choisir `TT_ROVER_K`, rien d'autre à changer
+   (`docs/triggers/rover-k-series.md`).
+5. **Avance à la lampe** : avance bloquée à 10° (« Timing Mode » fixe, « Fixed Timing » à 10), au démarreur ; corriger
+   `globalTriggerAngleOffset` jusqu'à lire 10° sur la poulie, puis revenir à « Timing Mode » dynamique.
+6. **Pression d'essence** : 4 bar, pompe commandée par le PDM. Mesurer la commande qu'elle demande et la
+   reporter dans la table de base de la pompe (60 % partout au départ).
+7. Rallumer l'injection et démarrer.
+
+Tant que le module châssis n'est pas branché, le moteur reste limité à 30 % de papillon et 4 500 tr/min : c'est voulu.
+
+### À mesurer ensuite, avant de compter dessus
+
+- **Capteur de cliquetis** : bruit de fond par régime (`knockBaseNoise`) et niveau minimal d'un capteur vivant
+  (`knockSensorMinLevel`). Avant ces mesures, la surveillance du capteur est sans effet.
+- **Came** : le dessin de sa cible n'est pas connu. Tant qu'elle n'est pas reconnue, l'allumage reste en étincelle perdue
+  et le moteur tourne quand même.
+- **Bobines** : courant réel au temps de charge de 2,4 ms.
+- **Contact de frein** (borne 16A) : pas affecté, l'entrée n'a pas de résistance de rappel et aucune fonction de l'ECU
+  ne l'utilise aujourd'hui.
+- **Corrections par la sonde** : coupées, pour que les erreurs de la table restent visibles.
+
+Testé par `unit_tests/tests/test_exige_k18.cpp` : masse d'air et d'essence comparées à la simulation, marge des
+deux rangées d'injecteurs sur toute la plage, limites, noms attendus par les scripts.
+
+## Sondes lambda : les mettre à la vitesse du bus
+
+Les deux contrôleurs de sonde soudés sur la carte sont sur le même bus CAN que la voiture. Livrés, ils ne parlent
+qu'à 500 kbit/s. Sur notre bus à 1 Mbit/s ils ne se contentent pas de se taire : ils prennent chaque message pour une
+erreur, le signalent, et gênent tout le monde.
+
+L'ECU sait les reprogrammer elle-même à 1 Mbit/s, sans outil :
+
+1. **Au banc, la carte seule** : débrancher les autres modules du CAN ; le bus garde une résistance de fin de ligne.
+2. Alimenter la carte, moteur arrêté, réglage de départ chargé.
+3. TunerStudio, « rusEFI Wideband Tools », bouton « Update to 2026-01 Firmware ». Les deux contrôleurs sont faits ensemble,
+   quel que soit le numéro choisi.
+4. « Ping/Get FW version » pour chacun des deux numéros : ils doivent répondre.
+
+En cas d'échec, couper l'alimentation, la remettre et recommencer : le chargeur des contrôleurs reste intact.
+
+Deux limites à connaître :
+
+- À la mise sous tension, le chargeur des contrôleurs écoute 0,8 s à 500 kbit/s. Il peut gâcher quelques messages au tout début
+  avant de se faire discret. Tous nos modules se remettent seuls d'une telle perturbation.
+- Ces contrôleurs n'ont pas de quartz. Le réglage choisi accepte environ 2 % d'écart d'horloge ; à contrôler au banc,
+  carte chaude, avec la commande `caninfo` de la console (nombre d'erreurs).
+
+Code : `firmware/controllers/can/wideband_update.h`, testé par `unit_tests/tests/test_wideband_update.cpp`.
+
 ## Ce qui est dans le firmware et plus dans les scripts
 
 - **Commande du PDM** (message 0x100, 50 Hz : pompe à essence, ventilateurs, pompe à eau,
@@ -38,14 +120,17 @@ scripts Lua de l'ECU (super-uaEFI) et, plus tard, réglages de base.
   (`exigePdmCanEnabled`) est sur oui ; il est sur non par défaut, car le même firmware sert de base
   aux autres modules. Les commandes de refroidissement viennent des courbes de script nommées
   `FanDuty`, `Fan2Duty` et `WaterPumpDuty`. Testée par
-  `unit_tests/tests/controllers/can/test_exige_pdm.cpp`.
+  `unit_tests/tests/controllers/can/test_exige_pdm.cpp`. Avec ce réglage, la sortie « pompe à essence »
+  de l'ECU devient le fil de secours : allumée en continu tant que la pompe est demandée, sans hachage.
 - **Capteur de papillon perdu** : le moteur continue sur la pression d'air du collecteur, régime
   limité (`alphaNMapFallbackVe`, `alphaNMapFallbackRpmLimit`).
+- **Capteur de pression collecteur perdu** : au ralenti, l'ECU repasse sur la table de remplissage principale, lue par
+  les papillons.
 - **Capteur d'éthanol perdu** : l'essence reste calculée avec la dernière teneur mesurée, sinon avec
   `flexFallbackEthanol`. L'avance, elle, perd sa part due à l'éthanol : la table d'avance de base
   doit donc être celle de l'essence.
 
-Ces deux replis valent 0 (coupés) par défaut : le réglage de départ doit les activer.
+Ces deux replis valent 0 (coupés) par défaut ; le réglage de départ les active.
 Détails : `docs/AI/fueling_system.md`, « Sensor loss fallbacks ».
 
 ## Autres fichiers

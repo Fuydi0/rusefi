@@ -40,6 +40,7 @@ private:
 	Pid m_pid;
 	std::optional<SimplePwm> m_pwm;
 	fuel_pump_mode_e m_mode = fuel_pump_mode_e::Single;
+	bool m_isBackupWire = false;
 	bool m_hardwareInitialized = false;
 };
 

@@ -11,3 +11,4 @@
 class TriggerWaveform;
 
 void initializeRoverK(TriggerWaveform *s);
+void initializeRoverK_4_11_5_12(TriggerWaveform *s);

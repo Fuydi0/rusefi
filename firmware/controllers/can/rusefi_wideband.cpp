@@ -22,7 +22,9 @@
 
 #include "ch.h"
 #include "can_msg_tx.h"
+#include "can_hw.h"
 #include "rusefi_wideband.h"
+#include "wideband_update.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "wideband_firmware/for_rusefi/wideband_can.h"
@@ -233,6 +235,67 @@ void sendWidebandInfo() {
 
 #if EFI_WIDEBAND_FIRMWARE_UPDATE
 
+static can_baudrate_e getWidebandBusRate(size_t bus) {
+	return bus == 0 ? engineConfiguration->canBaudRate : engineConfiguration->can2BaudRate;
+}
+
+// All the controllers of the bus are updated together when the ECU has to leave the speed of the bus for that
+static bool isWidebandUpdateOfAll(size_t bus) {
+	return getWidebandBusRate(bus) != WIDEBAND_NATIVE_RATE;
+}
+
+// With several controllers listening, the last one to be done sends an ack that belongs to nobody
+static bool waitUpdateAck(size_t bus, int othersMs) {
+	if (!waitAck()) {
+		return false;
+	}
+	if (isWidebandUpdateOfAll(bus)) {
+		chThdSleepMilliseconds(othersMs);
+		chEvtGetAndClearEvents(EVT_BOOTLOADER_ACK);
+	}
+	return true;
+}
+
+namespace {
+struct WidebandUpdateLink {
+	const size_t bus;
+
+	void setRate(can_baudrate_e rate) {
+		setCanBaud(bus, rate);
+	}
+
+	bool requestReboot(int timeoutMs) {
+		chEvtGetAndClearEvents(EVT_BOOTLOADER_ACK);
+		{
+			CanTxMessage m(CanCategory::WBO_SERVICE, WB_BL_ENTER, 1, bus, true);
+			m[0] = 0xff;
+		}
+		return waitAck(timeoutMs);
+	}
+
+	bool requestBootloader(int timeoutMs) {
+		chEvtGetAndClearEvents(EVT_BOOTLOADER_ACK);
+		{
+			CanTxMessage m(CanCategory::WBO_SERVICE, WB_BL_ENTER, 0, bus, true);
+		}
+		return waitAck(timeoutMs);
+	}
+
+	void sleepMs(int ms) {
+		chThdSleepMilliseconds(ms);
+	}
+};
+} // namespace
+
+static int updateWidebandFirmwareErase(size_t bus);
+
+// Back to the speed of the bus, whatever the outcome of the update
+static void updateWidebandFirmwareRestoreBus(size_t bus) {
+	if (isWidebandUpdateOfAll(bus)) {
+		setCanBaud(bus, getWidebandBusRate(bus));
+	}
+}
+
 // reboots to bootloader and erases FW area
 static int updateWidebandFirmwarePrepare(size_t bus, uint8_t hwIndex) {
 	int ret = -1;
@@ -248,6 +311,18 @@ static int updateWidebandFirmwarePrepare(size_t bus, uint8_t hwIndex) {
 	efiPrintf("***************************************");
 	efiPrintf("        WIDEBAND FIRMWARE UPDATE");
 	efiPrintf("***************************************");
+
+	if (isWidebandUpdateOfAll(bus)) {
+		efiPrintf("Wideband Update: all controllers of the bus, disconnect the other modules of the car.");
+		WidebandUpdateLink link{bus};
+		if (!enterAllWidebandBootloaders(link)) {
+			efiPrintf("Wideband Update ERROR: no controller in bootloader.");
+			setStatus(WBO_RE_FAILED);
+			return ret;
+		}
+		return updateWidebandFirmwareErase(bus);
+	}
+
 	if (hwIndex != 0xff) {
 		efiPrintf("Wideband Update: Rebooting WBO hwIndex %d to bootloader...", hwIndex);
 	} else {
@@ -281,6 +356,13 @@ static int updateWidebandFirmwarePrepare(size_t bus, uint8_t hwIndex) {
 		chThdSleepMilliseconds(200);
 	}
 
+	ret = updateWidebandFirmwareErase(bus);
+
+exit:
+	return ret;
+}
+
+static int updateWidebandFirmwareErase(size_t bus) {
 	efiPrintf("Wideband Update: in update mode, erasing flash...");
 
 	{
@@ -290,16 +372,13 @@ static int updateWidebandFirmwarePrepare(size_t bus, uint8_t hwIndex) {
 		CanTxMessage m(CanCategory::WBO_SERVICE, 0xEF1'5A5A, 0, bus, true);
 	}
 
-	if (!waitAck()) {
+	if (!waitUpdateAck(bus, 500)) {
 		efiPrintf("Wideband Update ERROR: Expected ACK from flash erase command, didn't get one.");
 		setStatus(WBO_RE_FAILED);
-		goto exit;
+		return -1;
 	}
 
-	ret = 0;
-
-exit:
-	return ret;
+	return 0;
 }
 
 
@@ -340,6 +419,13 @@ void updateWidebandFirmwareFromFile(uint8_t hwIndex)
 	size_t totalSize = 0;
 	size_t bus = 0;
 	FIL fil;
+
+	if (getWidebandBusRate(getWidebandBus()) != WIDEBAND_NATIVE_RATE) {
+		// a firmware from a file keeps its own speed, and would be lost on this bus
+		efiPrintf("Wideband Update: from a file only with the CAN bus at 500 kbit/s");
+		setStatus(WBO_RE_FAILED);
+		return;
+	}
 
 	if (f_open(&fil, wboFileName, FA_READ) != FR_OK) {
 		efiPrintf("Wideband Update: filed to open %s", wboFileName);
@@ -411,6 +497,19 @@ void updateWidebandFirmware(uint8_t hwIndex) {
 	size_t bus = getWidebandBus();
 	size_t totalSize = sizeof(build_wideband_image_bin);
 
+	WidebandImage image(build_wideband_image_bin, totalSize);
+	if (!image.setRate(getWidebandBusRate(bus))) {
+		efiPrintf("Wideband Update ERROR: no wideband firmware for the speed of this CAN bus, 500 kbit/s or 1 Mbit/s only.");
+		setStatus(WBO_RE_FAILED);
+		return;
+	}
+	if (isWidebandUpdateOfAll(bus) && !engine->rpmCalculator.isStopped()) {
+		// the other modules lose the ECU for the time of the update
+		efiPrintf("Wideband Update ERROR: not while the engine turns.");
+		setStatus(WBO_RE_FAILED);
+		return;
+	}
+
 	// this also sets waitingBootloaderThread
 	int ret = updateWidebandFirmwarePrepare(bus, hwIndex);
 	if (ret < 0) {
@@ -423,10 +522,12 @@ void updateWidebandFirmware(uint8_t hwIndex) {
 	for (size_t i = 0; i < totalSize; i += 8) {
 		{
 			CanTxMessage m(CanCategory::WBO_SERVICE, WB_BL_DATA_BASE | i, 8, bus, true);
-			memcpy(&m[0], build_wideband_image_bin + i, 8);
+			for (size_t j = 0; j < 8; j++) {
+				m[j] = image[i + j];
+			}
 		}
 
-		if (!waitAck()) {
+		if (!waitUpdateAck(bus, 2)) {
 			efiPrintf("Wideband Update ERROR: Expected ACK from data write, didn't get one.");
 			setStatus(WBO_RE_FAILED);
 			goto exit;
@@ -441,6 +542,7 @@ void updateWidebandFirmware(uint8_t hwIndex) {
 	setStatus(WBO_RE_DONE);
 
 exit:
+	updateWidebandFirmwareRestoreBus(bus);
 	waitingBootloaderThread = nullptr;
 }
 

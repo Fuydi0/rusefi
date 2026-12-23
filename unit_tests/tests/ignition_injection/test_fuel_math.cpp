@@ -569,6 +569,39 @@ TEST(FuelMath, IdleVeTable) {
 	EXPECT_FLOAT_EQ(dut.getVe(1000, 50, false), 0.5f);
 }
 
+TEST(FuelMath, IdleVeTableMapSensorLost) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	MockAirmass dut;
+	MockIdle idler;
+	idler.isIdling = true;
+	engine->engineModules.get<IdleController>().set(&idler);
+	Sensor::setMockValue(SensorType::DriverThrottleIntent, 0);
+
+	EXPECT_CALL(dut.veTable, getValue(_, _)).WillRepeatedly(Return(35));
+
+	// Alpha-N with an idle table against manifold pressure: 14 % at 30 kPa, 42 % at 80 kPa
+	engineConfiguration->useSeparateVeForIdle = true;
+	engineConfiguration->idleVeOverrideMode = VE_MAP;
+	engineConfiguration->idlePidDeactivationTpsThreshold = 10;
+	setLinearCurve(config->idleVeLoadBins, 30, 80, 1);
+	for (size_t load = 0; load < efi::size(config->idleVeTable); load++) {
+		for (auto& cell : config->idleVeTable[load]) {
+			cell = 14 + 28.0f * load / (efi::size(config->idleVeTable) - 1);
+		}
+	}
+
+	Sensor::setMockValue(SensorType::Map, 80);
+	EXPECT_NEAR(dut.getVe(1000, 2, false), 0.42f, EPS2D);
+
+	Sensor::setInvalidMockValue(SensorType::Map);
+	// back to the main table, not the leanest row of the idle one
+	EXPECT_NEAR(dut.getVe(1000, 2, false), 0.35f, EPS2D);
+
+	// the other load axes do not need the sensor
+	engineConfiguration->idleVeOverrideMode = VE_None;
+	EXPECT_NEAR(dut.getVe(1000, 80, false), 0.42f, EPS2D);
+}
+
 TEST(FuelMath, VeSwitchTable) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 

@@ -287,6 +287,37 @@ TEST_F(FuelPumpModes, PwmDrivesPinAndBenchOwnsItBetweenControllerTicks) {
 	EXPECT_TRUE(efiReadPin(Gpio::A0));
 }
 
+// Exige project: the PDM drives the pump. It gets the duty over CAN, and the pump output of the board is only a
+// backup wire that says "pump wanted" when CAN is lost. The PDM reads it as an on/off input with a 20 ms debounce.
+TEST_F(FuelPumpModes, BackupWireOfExternalPowerModule) {
+	engineConfiguration->exigePdmCanEnabled = true;
+	configure(fuel_pump_mode_e::Pwm);
+	running();
+	pressure(300);
+	expectDuty(50);
+
+	for (int ms = 0; ms < 100; ms++) {
+		eth.moveTimeForwardAndInvokeEventsUs(1000);
+		ASSERT_TRUE(efiReadPin(Gpio::A0)) << ms;
+	}
+
+	advanceTimeUs(10e6);
+	pump.onSlowCallback();
+	pump.onFastCallback();
+	expectDuty(0);
+	EXPECT_FALSE(efiReadPin(Gpio::A0));
+
+	// without the power module the same output drives the pump itself
+	engineConfiguration->exigePdmCanEnabled = false;
+	configure(fuel_pump_mode_e::Pwm);
+	running();
+	pressure(300);
+	eth.moveTimeForwardAndInvokeEventsUs(11000);
+	EXPECT_TRUE(efiReadPin(Gpio::A0));
+	eth.moveTimeForwardAndInvokeEventsUs(5000);
+	EXPECT_FALSE(efiReadPin(Gpio::A0));
+}
+
 TEST_F(FuelPumpModes, BurnChangesModePinAndFrequencyWithoutOldPwmEvents) {
 	configure(fuel_pump_mode_e::Pwm);
 	running();
