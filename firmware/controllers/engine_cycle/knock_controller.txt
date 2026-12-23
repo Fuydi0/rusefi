@@ -4,6 +4,13 @@ struct_no_prefix knock_controller_s
 	float m_knockLevel;@@GAUGE_NAME_KNOCK_LEVEL@@;"Volts", 1, 0, 0, 0, 2
 	int8_t[MAX_CYLINDER_COUNT iterate] m_knockCyl;Cyl;"dBv",1, 0, 0, 0, 0
 
+	! One value per combustion, for judging the sensor against engine noise: no peak hold, before the
+	! cylinder gain. m_knockWindowsCyl tells two log lines of the same combustion apart.
+	int16_t[MAX_CYLINDER_COUNT iterate] autoscale m_knockRawCyl;Raw level cyl;"dBv",0.1, 0, 0, 0, 1
+	uint16_t[MAX_CYLINDER_COUNT iterate] m_knockWindowsCyl;Combustions heard cyl;"",1, 0, 0, 0, 0
+	uint16_t[MAX_CYLINDER_COUNT iterate] m_knockCountCyl;Knocks cyl;"",1, 0, 0, 0, 0
+	int16_t[MAX_CYLINDER_COUNT iterate] autoscale m_knockRetardCyl;Retard cyl;"deg",0.01, 0, 0, 0, 2
+
 	angle_t m_knockRetard;@@GAUGE_NAME_KNOCK_RETARD@@;"deg",1,0,0,0,1
 	float m_knockThreshold;Threshold
 	uint32_t m_knockCount;@@GAUGE_NAME_KNOCK_COUNTER@@;"",1, 0, 0, 0, 0
@@ -16,4 +23,5 @@ struct_no_prefix knock_controller_s
 	float  	 m_knockFuelTrimMultiplier;Fuel trim when knock;"multiplier", 1, 0, 0, 0, 0
 	bit hasKnockRecently;Detected recently
 	bit hasKnockRetardNow;Retard active
+	bit isKnockSensorLost;Sensor lost
 end_struct

@@ -374,7 +374,7 @@ enum class ObdCode : uint16_t {
 	//P0324 Knock Control System Error
 	//P0325 Knock Sensor 1 Circuit Malfunction (Bank I or Single Sensor)
 	//P0326 Knock Sensor 1 Circuit Range/Performance (Bank 1 or Single Sensor)
-	//P0327 Knock Sensor 1 Circuit Low Input (Bank I or Single Sensor)
+	OBD_Knock_Sensor_1_Circuit_Low = 327, //P0327 Knock Sensor 1 Circuit Low Input (Bank I or Single Sensor)
 	//P0328 Knock Sensor 1 Circuit High Input (Bank I or Single Sensor)
 	//P0329 Knock Sensor 1 Circuit Intermittent (Bank 1 or Single Sensor)
 	//P0330 Knock Sensor 2 Circuit Malfunction (Bank 2)

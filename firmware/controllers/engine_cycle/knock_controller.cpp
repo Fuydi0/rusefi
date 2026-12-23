@@ -59,6 +59,16 @@ int getCylinderKnockBank(uint8_t cylinderNumber) {
 	 *    - Clamps adjustments to configured maximums.
 	 */
 bool KnockControllerBase::onKnockSenseCompleted(uint8_t cylinderNumber, float dbv, efitick_t lastKnockTime) {
+	if (cylinderNumber >= MAX_CYLINDER_COUNT) {
+		return false;
+	}
+
+	m_knockRawCyl[cylinderNumber] = dbv;
+	m_knockWindowsCyl[cylinderNumber]++;
+	if (dbv >= engineConfiguration->knockSensorMinLevel) {
+		m_silentWindows[cylinderNumber] = 0;
+	}
+
 	// Adjust by the user-configured gain for this cylinder
 	dbv += m_gain[cylinderNumber];
 
@@ -73,6 +83,7 @@ bool KnockControllerBase::onKnockSenseCompleted(uint8_t cylinderNumber, float db
 
 	if (isKnock) {
 		m_knockCount++;
+		m_knockCountCyl[cylinderNumber]++;
 
 		auto baseTiming = engine->engineState.timingAdvance[cylinderNumber];
 
@@ -105,8 +116,15 @@ bool KnockControllerBase::onKnockSenseCompleted(uint8_t cylinderNumber, float db
 			// Adjust knock retard under lock
 			chibios_rt::CriticalSectionLocker csl;
 
-			auto newRetard = m_knockRetard + retardAmount;
-			m_knockRetard = clampF(0.f, newRetard, m_maximumRetard);
+			m_lastKnockTimer.reset(lastKnockTime);
+
+			if (engineConfiguration->knockRetardPerCylinder) {
+				m_retardCyl[cylinderNumber] = clampF(0.f, m_retardCyl[cylinderNumber] + retardAmount, m_maximumRetard);
+				m_knockRetard = maxF(m_knockRetard, m_retardCyl[cylinderNumber]);
+			} else {
+				auto newRetard = m_knockRetard + retardAmount;
+				m_knockRetard = clampF(0.f, newRetard, m_maximumRetard);
+			}
 
 			auto newFuelTrim = m_knockFuelTrimMultiplier + trimFuelAmount;
 			m_knockFuelTrimMultiplier = clampF(0.f, newFuelTrim, maximumFuelTrim);
@@ -120,12 +138,71 @@ float KnockControllerBase::getKnockRetard() const {
 	return m_knockRetard;
 }
 
+float KnockControllerBase::getCylinderKnockRetard(size_t cylinderNumber) const {
+	return engineConfiguration->knockRetardPerCylinder ? m_retardCyl[cylinderNumber] : m_knockRetard;
+}
+
 uint32_t KnockControllerBase::getKnockCount() const {
 	return m_knockCount;
 }
 
 float KnockControllerBase::getFuelTrimMultiplier() const {
 	return 1.0f + m_knockFuelTrimMultiplier;
+}
+
+// Called from the spark event, in interrupt context
+void KnockControllerBase::onKnockWindowOpened(uint8_t cylinderNumber) {
+	if (!m_isSensorCheckActive || cylinderNumber >= MAX_CYLINDER_COUNT) {
+		return;
+	}
+
+	// Cleared by the first level which is loud enough. Counting sparks rather than levels also catches
+	// an ADC which stopped sampling, and an ignition cut does not look like a dead sensor.
+	if (m_silentWindows[cylinderNumber] < UINT8_MAX) {
+		m_silentWindows[cylinderNumber]++;
+	}
+}
+
+/**
+ * A disconnected knock sensor hears nothing, which looks exactly like an engine which does not knock.
+ * Mechanical noise tells the two apart: above some RPM a working sensor always hears it.
+ */
+void KnockControllerBase::checkSensor(bool isSuppressed) {
+	// Two seconds at 3000 RPM, less than one at 7000
+	constexpr uint8_t silentWindowsToLose = 50;
+
+	if (engine->rpmCalculator.isStopped()) {
+		// A sensor with a loose connector would come and go: it only gets another chance after a restart.
+		isKnockSensorLost = false;
+	}
+
+	float rpm = Sensor::getOrZero(SensorType::Rpm);
+	m_isSensorCheckActive = engineConfiguration->enableSoftwareKnock
+		&& engineConfiguration->knockSensorLostRetard > 0
+		&& !isSuppressed
+		&& rpm > 0
+		&& rpm >= engineConfiguration->knockSensorCheckRpm;
+
+	if (!m_isSensorCheckActive) {
+		memset(m_silentWindows, 0, sizeof(m_silentWindows));
+		return;
+	}
+
+	for (size_t i = 0; i < engineConfiguration->cylindersCount; i++) {
+		if (!isKnockSensorLost && m_silentWindows[i] >= silentWindowsToLose) {
+			isKnockSensorLost = true;
+			warning(ObdCode::OBD_Knock_Sensor_1_Circuit_Low, "Knock sensor lost: hears nothing on cylinder %d", (int)i + 1);
+		}
+	}
+}
+
+float KnockControllerBase::reapplyTiming(float retard, float amount) const {
+	// don't allow retard to go negative
+	float newRetard = maxF(retard - amount, 0);
+
+	// Nothing can hear knock any more: stay on the safe side of it. Once the sensor is back,
+	// timing returns at the usual rate.
+	return isKnockSensorLost ? maxF(newRetard, engineConfiguration->knockSensorLostRetard) : newRetard;
 }
 
 	/**
@@ -142,42 +219,47 @@ void KnockControllerBase::onFastCallback() {
 	auto applyFuelAmount = engineConfiguration->knockFuelTrimReapplyRate * 0.01f * callbackPeriodSeconds;
 
 	// disable knock suppression then deceleration
-	auto TPSValue = Sensor::getOrZero(SensorType::Tps1);
+	// An unknown throttle position is not a closed throttle: the engine may be running on its MAP fallback
+	auto tps = Sensor::get(SensorType::Tps1);
+	bool isSuppressed = tps && tps.Value < engineConfiguration->knockSuppressMinTps;
+
+	checkSensor(isSuppressed);
 
 	{
 		// Adjust knock retard under lock
 		chibios_rt::CriticalSectionLocker csl;
 
-
-		 if(TPSValue < engineConfiguration->knockSuppressMinTps) {
-		 	m_knockRetard = 0.0;
-		 	m_knockFuelTrimMultiplier = 0.0;
-		 	return;
-		 }
-
-		// Reduce knock retard at the requested rate
-		float newRetard = m_knockRetard - applyRetardAmount;
-
-		// don't allow retard to go negative
-		if (newRetard < 0) {
+		if (isSuppressed) {
 			m_knockRetard = 0;
-		} else {
-			m_knockRetard = newRetard;
-		}
-
-		// Reduce fuel trim at the requested rate
-		float newTrim = m_knockFuelTrimMultiplier - applyFuelAmount;
-
-		// don't allow trim to go negative
-		if (newTrim < 0) {
 			m_knockFuelTrimMultiplier = 0;
+			setArrayValues(m_retardCyl, 0.0f);
 		} else {
-			m_knockFuelTrimMultiplier = newTrim;
+			// Reduce knock retard at the requested rate
+			if (engineConfiguration->knockRetardPerCylinder) {
+				m_knockRetard = 0;
+				for (size_t i = 0; i < engineConfiguration->cylindersCount; i++) {
+					m_retardCyl[i] = reapplyTiming(m_retardCyl[i], applyRetardAmount);
+					m_knockRetard = maxF(m_knockRetard, m_retardCyl[i]);
+				}
+			} else {
+				m_knockRetard = reapplyTiming(m_knockRetard, applyRetardAmount);
+			}
+
+			// Reduce fuel trim at the requested rate, don't allow trim to go negative
+			m_knockFuelTrimMultiplier = maxF(m_knockFuelTrimMultiplier - applyFuelAmount, 0);
 		}
+
+		hasKnockRecently = !m_lastKnockTimer.hasElapsedSec(0.5f);
 	}
 
-	hasKnockRecently = !m_lastKnockTimer.hasElapsedSec(0.5f);
 	hasKnockRetardNow = m_knockRetard > 0;
+	for (size_t i = 0; i < engineConfiguration->cylindersCount; i++) {
+		m_knockRetardCyl[i] = getCylinderKnockRetard(i);
+	}
+
+	if (isSuppressed) {
+		return;
+	}
 
 	m_knockThreshold = getKnockThreshold();
 	m_maximumRetard = getMaximumRetard();
@@ -251,6 +333,7 @@ void Engine::onSparkFireKnockSense(uint8_t cylinderNumber, efitick_t nowNt) {
 		onSparkFireKnockSenseForTests(cylinderNumber);
 	}
 #endif // EFI_UNIT_TEST
+	module<KnockController>()->onKnockWindowOpened(cylinderNumber);
 #if EFI_SOFTWARE_KNOCK
 	cylinderNumberCopy = cylinderNumber;
 	scheduleByAngle(nullptr, nowNt,

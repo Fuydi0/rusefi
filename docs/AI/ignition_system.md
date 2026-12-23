@@ -41,6 +41,31 @@ running-advance override. Launch spark skipping uses the hard limiter, reaching
 strictly above that target. See the launch guide for configuration, shared-input
 flat-shift behavior and diagnostic boundaries.
 
+## Acoustic knock control
+
+`KnockController` compares the band-pass RMS level of each combustion with one RPM
+curve (`knockBaseNoise`). The listening window opens `knockDetectionWindowStart`
+degrees after the **spark**, not after TDC, so it moves with timing advance: note the
+advance beside any noise measurement.
+
+- `m_knockCyl` holds its peak for 50 ms, about three combustions at 7000 RPM, and
+  includes the cylinder gain. It is a gauge, not a measurement. Judge signal against
+  noise with `m_knockRawCyl` (last combustion, no gain, no hold), using
+  `m_knockWindowsCyl` to drop repeated log lines of the same combustion.
+- `knockRetardPerCylinder` retards only the cylinder which knocks. Each cylinder has
+  its own limit and recovery; `getKnockRetard()` is then the largest one, and
+  `correctedIgnitionAdvance` no longer contains knock retard (`ignitionAdvanceCyl`
+  does). Knock fuel trim stays common.
+- The retard step includes the retard already applied, so steps shrink as it grows.
+- `knockSensorLostRetard` above 0 enables the sensor check. A silent sensor looks like
+  an engine which does not knock, so the check relies on mechanical noise: 50 sparks in
+  a row without `knockSensorMinLevel` on any one cylinder set `isKnockSensorLost`, P0327
+  and a fixed retard on all cylinders until the engine stops.
+- A closed throttle clears every retard. An invalid TPS does not count as closed: the
+  engine may be running on its Alpha-N MAP fallback.
+- Default `maxKnockRetardTable` is 2 degrees everywhere, one knock at the default aggression
+  already reaches it. Fill the table before relying on knock control.
+
 ## Burst knock retard
 
 `BurstKnock` in `controllers/modules/burst_knock` uses the shared TPS AE detector
