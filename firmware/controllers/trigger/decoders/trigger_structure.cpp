@@ -837,6 +837,10 @@ void TriggerWaveform::initializeTriggerWaveform(operation_mode_e triggerOperatio
 		initializeRoverK(this);
 		break;
 
+	case trigger_type_e::TT_ROVER_K_4_11_5_12:
+		initializeRoverK_4_11_5_12(this);
+		break;
+
 	case trigger_type_e::TT_FIAT_IAW_P8:
 		configureFiatIAQ_P8(this);
 		break;
