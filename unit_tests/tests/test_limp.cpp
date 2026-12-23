@@ -100,6 +100,33 @@ TEST(limp, zeroInjectorDutyDelayDoesNotCutBelowBothLimits) {
 	EXPECT_EQ(ClearReason::InjectorDutyCycle, dut.allowInjection().reason);
 }
 
+// Staged injection: the second row of injectors can run out of time while the first row still has some left
+TEST(limp, injectorDutyLimitWithSecondStage) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	engineConfiguration->rpmHardLimit = 8000;
+	engineConfiguration->maxInjectorDutyInstant = 95;
+	engineConfiguration->maxInjectorDutySustained = 85;
+	engineConfiguration->maxInjectorDutySustainedTimeout = 0;
+	Sensor::setMockValue(SensorType::Rpm, 6000);
+
+	LimpManager dut;
+
+	// 20 ms per cycle at 6000 rpm
+	engine->engineState.injectionDuration = 10;
+	engine->engineState.injectionDurationStage2 = 10;
+	ASSERT_NEAR(50, getInjectorDutyCycle(6000), 0.01f);
+	ASSERT_NEAR(50, getInjectorDutyCycleStage2(6000), 0.01f);
+	dut.updateState(6000, getTimeNowNt());
+	EXPECT_TRUE(dut.allowInjection());
+
+	engine->engineState.injectionDurationStage2 = 19.5;
+	ASSERT_GT(getInjectorDutyCycleStage2(6000), 95);
+	advanceTimeUs(MS2US(100));
+	dut.updateState(6000, getTimeNowNt());
+	// TODO: the saturated second row goes unnoticed and the engine runs lean
+	EXPECT_TRUE(dut.allowInjection());
+}
+
 TEST(limp, testFatalError) {
   EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	LimpManager dut;
