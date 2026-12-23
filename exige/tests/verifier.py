@@ -93,6 +93,7 @@ HORS_LISTE = {
     "LoadSheddingLevel": "diagnostic du PDM",
     "StarterCommanded": "diagnostic du PDM",
     "CutWireTestSeen": "diagnostic du PDM",
+    "SettingsModified": "diagnostic du PDM lui-même",
     "AfterRunEnd": "diagnostic du PDM",
     "VitalOutputTrips": "diagnostic du PDM",
     "OtherOutputTrips": "diagnostic du PDM",

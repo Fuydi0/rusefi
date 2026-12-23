@@ -17,9 +17,10 @@ scripts Lua de l'ECU (super-uaEFI) et mode d'emploi du réglage de départ.
 - `lua/ecu_protect.lua` : limitation de régime par coupure d'injection quand
   le PDM signale un niveau d'eau bas (message 0x502). Marche dégradée, papillons bornés
   à 30 % et au régime du réglage `limpRpmLimit` (4 500 tr/min par défaut), si la surveillance des papillons du module châssis (message 0x305)
-  se tait ou s'annonce indisponible, ou si les injecteurs du haut sont en défaut. **Tant que
-  le module châssis n'est pas branché, la voiture reste dans cette marche.** Testé par
-  `unit_tests/tests/lua/test_lua_exige_shift.cpp`.
+  se tait ou s'annonce indisponible, si les injecteurs du haut sont en défaut, ou si une mesure sort de
+  ses limites (tableau « Mesures surveillées » ci-dessous). La cause part dans le message 0x101, pour
+  l'enregistreur. **Tant que le module châssis n'est pas branché, la voiture reste dans cette marche.**
+  Testé par `unit_tests/tests/lua/test_lua_exige_shift.cpp` et `tests/test_ecu.py`.
 - `lua/ecu_abs.lua` : liaison avec le module ABS (bloc MK60E5, logiciel GT3) par le
   module châssis : frein moteur (hausse de couple MSR appliquée aux papillons, pied
   levé), baisse de couple ASR si l'antipatinage du bloc la demande, message 0x101
@@ -28,6 +29,19 @@ scripts Lua de l'ECU (super-uaEFI) et mode d'emploi du réglage de départ.
   (Lua 5.4 + cantools) et par le test commun de `test_lua_exige_shift.cpp`.
 - `lua/ecu_main.lua` : boucle principale (`onTick`), qui appelle les autres
   parties 100 fois par seconde.
+
+### Mesures surveillées par le script
+
+| Mesure | Limite | Pendant | Pleine puissance rendue |
+|---|---|---|---|
+| Température d'échappement (4 cylindres et collecteur) | 900 °C | 1 s | Sous 850 °C et pédale levée |
+| Température d'huile | 140 °C | 2 s | Sous 130 °C et pédale levée |
+| Pression d'essence, au-dessus de 40 % de papillon et 2 000 tr/min | 320 kPa (cible 400) | 0,5 s | Moteur arrêté |
+
+Un capteur perdu ne déclenche rien, mais ne libère pas non plus une limite déjà posée. Les valeurs sont dans la
+table `watches` de `ecu_protect.lua`. Les 900 et 140 °C sont des choix prudents, faute de connaître la matière des
+soupapes et l'huile utilisée. La pression d'huile, le mélange pauvre, l'eau chaude et le cliquetis sont surveillés par le
+firmware lui-même, avec les limites du réglage de départ.
 
 ## Réglage de départ de l'ECU
 
@@ -85,6 +99,33 @@ Tant que le module châssis n'est pas branché, le moteur reste limité à 30 % 
 
 Testé par `unit_tests/tests/test_exige_k18.cpp` : masse d'air et d'essence comparées à la simulation, marge des
 deux rangées d'injecteurs sur toute la plage, limites, noms attendus par les scripts.
+
+## Où sont les réglages de chaque boîtier
+
+Un boîtier, un fichier, dans git. Ce fichier est la source : ce qui est réglé sur la voiture y revient, sinon une carte
+remplacée ou un programme rechargé repart avec d'anciennes valeurs.
+
+```
+fichier dans git ──compiler ou charger──► boîtier ──réglé au banc ou en piste──► fichier dans git
+```
+
+| Boîtier | Fichier | Ce qu'il contient |
+|---|---|---|
+| ECU | `firmware/config/engines/exige_k18.cpp`, et la table `watches` de `lua/ecu_protect.lua` | Tout le réglage moteur ; limites surveillées par le script |
+| PDM | exige-pdm, `firmware/boards/exige_pdm/reglages.h` | Limites de courant, délais, replis |
+| Module châssis | exige-carte-can, `firmware/module-chassis/reglages.h` | Seuils du surveillant des papillons, pneus, liaison ABS, étalonnages de départ |
+| Module d'entrées moteur | exige-carte-can, `firmware/module-entrees/reglages.h` | Capteurs montés ou non, échelles |
+| Enregistreur | exige-carte-can, `firmware/enregistreur/REGLAGES.TXT` | Sens de montage, courbe du flotteur : à copier sur la carte SD |
+
+**Ramener un réglage dans git**
+
+- **ECU et modules sous rusEFI** : après chaque séance, TunerStudio, « Save Tune As ». Ranger le fichier `.msq` dans
+  `exige/reglages/`, sous le nom du boîtier (`ecu.msq`, `module-chassis.msq`, `module-entrees.msq`) : c'est la copie exacte
+  de la voiture, étalonnages compris. À la connexion, TunerStudio montre les écarts entre le boîtier et le fichier ouvert.
+  Une valeur jugée bonne se reporte aussi dans le fichier du tableau.
+- **PDM** : reporter la valeur dans `reglages.h` et augmenter sa version. Tant que ce n'est pas fait, il l'annonce dans son
+  message 0x503 (`SettingsModified`).
+- **Enregistreur** : modifier `REGLAGES.TXT` dans git, puis le copier sur la carte SD.
 
 ## Sondes lambda : les mettre à la vitesse du bus
 
