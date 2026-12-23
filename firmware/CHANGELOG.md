@@ -55,6 +55,7 @@ Release template (copy/paste this for new release):
  - better MLVLG v2 support: logs have embedded tune
  - Nissan VK56DE (36-1-1) crank and PHASE cam triggers
  - Rover K-Series 4-11-5-12 flywheel trigger
+ - Exige K18 base tune on super-uaEFI
 
 ### Fixed
  - Injector duty protection also watches the second row of injectors, not only the first one.

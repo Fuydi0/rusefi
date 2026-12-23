@@ -8,6 +8,8 @@
 #include "dodge_neon.h"
 #include "dodge_ram.h"
 
+#include "exige_k18.h"
+
 #include "ford_aspire.h"
 #include "ford_1995_inline_6.h"
 #include "ford_ecoboost.h"
@@ -154,6 +156,11 @@ void applyEngineType(engine_type_e engineType) {
 #if defined(HW_HELLEN_SUPER_UAEFI) || defined(HW_HELLEN_8CHAN) || EFI_SIMULATOR || EFI_UNIT_TEST
 	case engine_type_e::MAZDA_MIATA_NC:
 		setMazdaMiataNC();
+		break;
+#endif
+#if defined(HW_HELLEN_SUPER_UAEFI) || EFI_SIMULATOR || EFI_UNIT_TEST
+	case engine_type_e::EXIGE_K18:
+		setExigeK18();
 		break;
 #endif
 	case engine_type_e::HONDA_OBD1:

@@ -160,6 +160,7 @@ TESTS_SRC_CPP = \
 	tests/lua/test_lua_vin.cpp \
 	tests/lua/test_lua_debounce.cpp \
 	tests/test_change_engine_type.cpp \
+	tests/test_exige_k18.cpp \
 	tests/test_basic_configuration.cpp \
 	tests/test_big_buffer.cpp \
 	tests/system/test_periodic_thread_controller.cpp \
