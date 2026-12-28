@@ -3,9 +3,9 @@ Vilebrequin (Toyota d'origine),ECU,VR 1,,,"Base de l'allumage et de l'injection 
 Arbre à cames d'admission (Toyota d'origine),ECU,VR 2,,,"Phase du cycle et mesure du calage variable ; 3 dents, bobine à deux fils"
 Pression d'huile du circuit de levée (contacteur Toyota),ECU,Hall 2 (réservée),,,Dit si la grande came est vraiment engagée ; câblé mais pas encore lu par le programme
 "Cliquetis, 1 capteur",ECU,Entrée cliquetis,,,Écoute à chaque combustion ; un seul emplacement sur le bloc du 2ZZ et une seule entrée sur la carte
-"Papillons, pistes 1 et 2",ECU,"TPS1, TPS2",,,"Asservissement et sécurité des papillons ; piste 1 sur le 5 V de l'ECU, piste 2 sur le 5 V capteurs B du module châssis, qui la lit aussi en dérivation (corrections 1.9 et D2)"
+"Papillon, pistes 1 et 2",ECU,"TPS1, TPS2",,,"Asservissement et sécurité du papillon d'origine ; les deux pistes sur le 5 V de l'ECU, la piste 1 est aussi lue en dérivation par le module châssis (D2). Option quatre papillons : piste 2 sur le 5 V capteurs B du module châssis, qui lit celle-là (correction 1.9)"
 "Pédale, pistes 1 et 2",ECU,"PPS1, PPS2",,,"Sécurité des papillons ; piste 1 sur le 5 V de l'ECU, piste 2 sur le 5 V capteurs B du module châssis, qui la lit aussi en dérivation (corrections 1.9 et D2)"
-Pression d'admission,ECU,MAP,,,"Charge du moteur, lue à angle fixe, mélangée à l'Alpha-N au ralenti et en petite charge ; piquage existant sur le tube d'équilibrage de la rampe S1000RR génération 2"
+Pression d'admission,ECU,MAP,,,"Charge du moteur, lue à angle fixe, sur le collecteur d'origine. Option quatre papillons : ralenti et petite charge, piquage existant sur le tube d'équilibrage de la rampe S1000RR génération 2"
 Température d'air d'admission,ECU,IAT,,,Calcul de l'injection
 "Température d'eau, sortie de culasse",ECU,CLT,,,"Calcul de l'injection, protection"
 Pression d'essence,ECU,AIN 1,,,"Boucle fermée de la pompe, correction des injecteurs"
@@ -41,7 +41,7 @@ Pression du maître-cylindre,Module châssis,"Module ABS, par le second CAN",0x3
 Pressions de frein des 4 roues,Module châssis,"Module ABS, par le second CAN",0x304,"WheelPressureFL, WheelPressureFR, WheelPressureRL, WheelPressureRR",Capteurs internes du bloc ABS ; montrent la régulation roue par roue
 Lacet et accélérations du module ABS,Module châssis,"Module ABS, par le second CAN",0x304,"YawRateAbs, LateralAccelAbs, LongitudinalAccelAbs",Capteur du bloc ABS ; recoupe la centrale de l'enregistreur
 Molette de niveau d'ABS,Module châssis,AN14,0x303,AbsLevel,Le pilote choisit le niveau ; seule façon de le changer
-"Pédale et papillon, pistes 2 (surveillance)",Module châssis,"AN12, AN13",0x305,"MonitorPedal, MonitorThrottle",Lues en dérivation des fils de l'ECU ; coupure par un fil vers le PDM (décision D2)
+"Pédale piste 2 et papillon piste 1 (surveillance)",Module châssis,"AN12, AN13",0x305,"MonitorPedal, MonitorThrottle",Lues en dérivation des fils de l'ECU ; coupure par un fil vers le PDM (décision D2)
 Niveau d'essence (flotteur d'origine),Enregistreur,AN1,0x604,FuelLevel,"Réservoir derrière les sièges, près de l'habitacle"
 GPS rapide,Enregistreur,Série,"0x602, 0x603","Latitude, Longitude, GpsSpeed, GpsHeading, GpsFixQuality, GpsSatellites","Trajectoires, temps au tour"
 "Débattement des amortisseurs, 4 (option)",Enregistreur,AN2 à AN5,,,Séances de réglage ; message à définir si l'option est retenue

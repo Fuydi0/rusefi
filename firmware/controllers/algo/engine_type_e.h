@@ -207,8 +207,10 @@ enum class engine_type_e : uint16_t {
 	HYUNDAI_PB = 104,
   UNUSED_105 = 105,
 
-	// Toyota 2ZZ-GE on individual throttles, super-uaEFI
+	// Toyota 2ZZ-GE, super-uaEFI: original throttle and injectors
 	EXIGE_2ZZ = 106,
+	// the same engine with four throttles and eight injectors
+	EXIGE_2ZZ_ITB = 107,
 
 // board_engine_types_tag
 };

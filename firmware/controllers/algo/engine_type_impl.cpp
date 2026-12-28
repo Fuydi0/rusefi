@@ -162,6 +162,9 @@ void applyEngineType(engine_type_e engineType) {
 	case engine_type_e::EXIGE_2ZZ:
 		setExige2zz();
 		break;
+	case engine_type_e::EXIGE_2ZZ_ITB:
+		setExige2zzItb();
+		break;
 #endif
 	case engine_type_e::HONDA_OBD1:
 		setHondaObd1();

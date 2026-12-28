@@ -1,8 +1,8 @@
 /**
  * @file test_exige_2zz.cpp
  *
- * Base tune of the Exige project (firmware/config/engines/exige_2zz.cpp): checks what it does to the engine rather
- * than the values it holds.
+ * Base tunes of the Exige project (firmware/config/engines/exige_2zz.cpp): checks what they do to the engine rather
+ * than the values they hold. Exige2zz is the original intake, Exige2zzItb the four throttles and eight injectors.
  */
 
 #include "pch.h"
@@ -28,12 +28,14 @@ public:
 	}
 };
 
-class Exige2zz : public testing::Test {
+class ExigeTune : public testing::Test {
 protected:
-	void SetUp() override {
+	ExigeTune(engine_type_e type, engine_load_mode_e airModel) : eth(type) {
 		// the test helper puts simulated air in its place
-		setAlgorithm(engine_load_mode_e::LM_ALPHA_N);
+		setAlgorithm(airModel);
+	}
 
+	void SetUp() override {
 		Sensor::setMockValue(SensorType::AirboxPressure, STD_ATMOSPHERE);
 		Sensor::setMockValue(SensorType::BarometricPressure, STD_ATMOSPHERE);
 		Sensor::setMockValue(SensorType::Iat, 20);
@@ -56,14 +58,75 @@ protected:
 		engine->periodicFastCallback();
 	}
 
-	EngineTestHelper eth{engine_type_e::EXIGE_2ZZ};
+	// The torque curve published by Toyota for the original engine, turned into air. The factor (air per unit of torque)
+	// comes from the engine simulation of the project, where it stays constant within 2 % over the whole range.
+	// Friction: usual formula for a four-cylinder of this size. gain: what the intake may add at most.
+	// Tolerance of 2 %: the filling table has fewer points than the published curve.
+	void checkFullThrottle(float gain) {
+		static constexpr struct {
+			float rpm;
+			float torqueNm;
+		} published[] = {
+			{2000, 148.6f}, {3200, 150.7f}, {4000, 167.9f}, {4800, 166.4f}, {5600, 155.7f}, {6800, 180}, {7600, 170.7f},
+		};
+
+		for (const auto& point : published) {
+			SCOPED_TRACE(point.rpm);
+			run(point.rpm, 100);
+			const float krpm = point.rpm / 1000;
+			const float frictionNm = (0.97f + 0.15f * krpm + 0.05f * krpm * krpm) * 14.3f;
+			const float originalMg = 2.434f * (point.torqueNm + frictionNm);
+			const float airMg = 1000 * engine->fuelComputer.sdAirMassInOneCylinder;
+			EXPECT_GT(airMg, 0.98f * originalMg);
+			EXPECT_LT(airMg, (gain + 0.02f) * originalMg);
+
+			// target lambda 0.85 at full throttle
+			const float fuelMg = airMg / (E85_STOICH * 0.85f);
+			EXPECT_NEAR(fuelMg, 1000 * engine->engineState.injectionMass[0], 0.015f * fuelMg);
+		}
+	}
+
+	void checkTimingAndMixture() {
+		for (int load = 0; load <= 100; load += 5) {
+			for (int rpm = 1000; rpm <= 8000; rpm += 250) {
+				SCOPED_TRACE(testing::Message() << "load " << load << " at " << rpm << " rpm");
+				const float advance = interpolate3d(
+					config->ignitionTable, config->ignitionLoadBins, load, config->ignitionRpmBins, rpm);
+				const float fullThrottleAdvance = interpolate3d(
+					config->ignitionTable, config->ignitionLoadBins, 100, config->ignitionRpmBins, rpm);
+				const float lambda =
+					interpolate3d(config->lambdaTable, config->lambdaLoadBins, load, config->lambdaRpmBins, rpm);
+				EXPECT_GE(advance, fullThrottleAdvance - 0.1f);
+				EXPECT_LE(advance, 33.1f);
+				EXPECT_GE(lambda, 0.84f);
+				EXPECT_LE(lambda, 0.96f);
+				if (load == 100) {
+					EXPECT_LE(advance, 21.1f);
+					EXPECT_NEAR(0.85f, lambda, EPS2D);
+				}
+			}
+		}
+	}
+
+	EngineTestHelper eth;
+};
+
+class Exige2zz : public ExigeTune {
+protected:
+	Exige2zz() : ExigeTune(engine_type_e::EXIGE_2ZZ, engine_load_mode_e::LM_SPEED_DENSITY) {}
+};
+
+class Exige2zzItb : public ExigeTune {
+protected:
+	Exige2zzItb() : ExigeTune(engine_type_e::EXIGE_2ZZ_ITB, engine_load_mode_e::LM_ALPHA_N) {}
 };
 
 } // namespace
 
 TEST_F(Exige2zz, Identity) {
 	resetConfigurationExt(engine_type_e::EXIGE_2ZZ);
-	EXPECT_EQ(engine_load_mode_e::LM_ALPHA_N, engineConfiguration->fuelAlgorithm);
+	EXPECT_EQ(engine_load_mode_e::LM_SPEED_DENSITY, engineConfiguration->fuelAlgorithm);
+	EXPECT_FALSE(engineConfiguration->enableStagedInjection);
 	EXPECT_EQ(engine_type_e::EXIGE_2ZZ, engineConfiguration->engineType);
 	EXPECT_STREQ("Exige S1", engineConfiguration->vehicleName);
 	EXPECT_EQ(trigger_type_e::TT_TOOTHED_WHEEL_36_2, engineConfiguration->trigger.type);
@@ -75,35 +138,93 @@ TEST_F(Exige2zz, Identity) {
 	EXPECT_FALSE(engineConfiguration->isInjectionEnabled);
 }
 
-// The torque curve published by Toyota for the original engine, turned into air: the individual throttles may only add
-// to it, up to 8 % at high speed. The factor (air per unit of torque) comes from the engine simulation of the project,
-// where it stays constant within 2 % over the whole range. Friction: usual formula for a four-cylinder of this size.
+TEST_F(Exige2zzItb, Identity) {
+	resetConfigurationExt(engine_type_e::EXIGE_2ZZ_ITB);
+	EXPECT_EQ(engine_load_mode_e::LM_ALPHA_N, engineConfiguration->fuelAlgorithm);
+	EXPECT_EQ(engine_type_e::EXIGE_2ZZ_ITB, engineConfiguration->engineType);
+	EXPECT_EQ(trigger_type_e::TT_TOOTHED_WHEEL_36_2, engineConfiguration->trigger.type);
+	EXPECT_TRUE(engineConfiguration->enableStagedInjection);
+	EXPECT_TRUE(engineConfiguration->isIgnitionEnabled);
+	EXPECT_FALSE(engineConfiguration->isInjectionEnabled);
+}
+
 TEST_F(Exige2zz, FullThrottleAirAndFuelMatchThePublishedTorque) {
-	static constexpr struct {
-		float rpm;
-		float torqueNm;
-	} published[] = {
-		{2000, 148.6f}, {3200, 150.7f}, {4000, 167.9f}, {4800, 166.4f}, {5600, 155.7f}, {6800, 180}, {7600, 170.7f},
+	checkFullThrottle(1);
+}
+
+TEST_F(Exige2zzItb, FullThrottleAirAndFuelMatchThePublishedTorque) {
+	// the individual throttles may only add to it, up to 8 % at high speed
+	checkFullThrottle(1.07f);
+}
+
+TEST_F(Exige2zz, AirFollowsManifoldPressureAndTemperature) {
+	auto air = [this](float map, float iat) {
+		Sensor::setMockValue(SensorType::Map, map);
+		Sensor::setMockValue(SensorType::Iat, iat);
+		// the ECU limits how fast it believes the charge temperature can change
+		engine->engineState.sd.tChargeK = 0;
+		run(3000, 40);
+		return engine->fuelComputer.sdAirMassInOneCylinder;
 	};
+	const float reference = air(100, 20);
+	// half the pressure: a little less than half the air, burnt gas takes the rest
+	EXPECT_LT(air(50, 20) / reference, 0.5f);
+	EXPECT_GT(air(50, 20) / reference, 0.45f);
+	EXPECT_NEAR(293.0f / 323, air(100, 50) / reference, EPS3D);
+}
 
-	for (const auto& point : published) {
-		SCOPED_TRACE(point.rpm);
-		run(point.rpm, 100);
-		const float krpm = point.rpm / 1000;
-		const float frictionNm = (0.97f + 0.15f * krpm + 0.05f * krpm * krpm) * 14.3f;
-		const float originalMg = 2.434f * (point.torqueNm + frictionNm);
-		const float airMg = 1000 * engine->fuelComputer.sdAirMassInOneCylinder;
-		EXPECT_GT(airMg, 0.99f * originalMg);
-		EXPECT_LT(airMg, 1.09f * originalMg);
+// Manifold pressure sensor lost: the throttle gives a believable pressure, never an empty cylinder at full throttle
+TEST_F(Exige2zz, ManifoldPressureSensorLost) {
+	run(6000, 100);
+	const float reference = engine->fuelComputer.sdAirMassInOneCylinder;
+	Sensor::setInvalidMockValue(SensorType::Map);
+	run(6000, 100);
+	EXPECT_NEAR(1, engine->fuelComputer.sdAirMassInOneCylinder / reference, 0.02f);
+	run(6000, 0);
+	EXPECT_LT(engine->fuelComputer.sdAirMassInOneCylinder / reference, 0.15f);
+}
 
-		// target lambda 0.85 at full throttle
-		const float fuelMg = airMg / (E85_STOICH * 0.85f);
-		EXPECT_NEAR(fuelMg, 1000 * engine->engineState.injectionMass[0], 0.015f * fuelMg);
+// The original injectors are made for gasoline. On E85 they are too small near the power peak: the ECU has to cut
+// before the engine runs lean. exige/README.md gives these limits to the driver.
+TEST_F(Exige2zz, OriginalInjectorsFeedGasolineButNotE85UpToTheRevLimit) {
+	auto duty = [this](float ethanol, float rpm) {
+		Sensor::setMockValue(SensorType::FuelEthanolPercent, ethanol);
+		run(rpm, 100);
+		return getInjectorDutyCycle(rpm);
+	};
+	auto worst = [&](float ethanol) {
+		float result = 0;
+		for (int rpm = 1000; rpm <= 8000; rpm += 100) {
+			result = maxF(result, duty(ethanol, rpm));
+		}
+		return result;
+	};
+	const float cut = engineConfiguration->maxInjectorDutySustained;
+	for (int ethanol = 0; ethanol <= 85; ethanol += 5) {
+		float rpm = 1000;
+		while (rpm < 8000 && duty(ethanol, rpm + 50) < cut) {
+			rpm += 50;
+		}
+		printf("Original injectors, %d %% ethanol: worst duty %.0f %%, enough up to %.0f rpm\n", ethanol, worst(ethanol), rpm);
 	}
+	EXPECT_LT(worst(0), 80);
+	EXPECT_LT(worst(20), cut);
+	EXPECT_GT(worst(85), 100);
+	EXPECT_LT(duty(85, 6000), cut);
+	EXPECT_GT(duty(85, 6500), cut);
+}
+
+// Voltages given by Lotus for this throttle
+TEST_F(Exige2zz, ThrottleCalibrationStartsFromTheLotusValues) {
+	EXPECT_NEAR(0.69f, (engineConfiguration->tpsMin * 5.0f / 1000), 0.01f);
+	EXPECT_NEAR(3.87f, (engineConfiguration->tpsMax * 5.0f / 1000), 0.01f);
+	EXPECT_NEAR(2.25f, (engineConfiguration->tps1SecondaryMin * 5.0f / 1000), 0.01f);
+	EXPECT_NEAR(4.94f, (engineConfiguration->tps1SecondaryMax * 5.0f / 1000), 0.01f);
+	EXPECT_TRUE(engineConfiguration->useFordRedundantTps);
 }
 
 // A scoop that raises the airbox pressure, hot air: the air mass has to follow
-TEST_F(Exige2zz, AirFollowsAirboxPressureAndTemperature) {
+TEST_F(Exige2zzItb, AirFollowsAirboxPressureAndTemperature) {
 	run(6000, 100);
 	const float reference = engine->fuelComputer.sdAirMassInOneCylinder;
 
@@ -118,7 +239,7 @@ TEST_F(Exige2zz, AirFollowsAirboxPressureAndTemperature) {
 }
 
 // Both rows of injectors keep some margin everywhere, on the most demanding fuel
-TEST_F(Exige2zz, InjectorsHaveMarginEverywhere) {
+TEST_F(Exige2zzItb, InjectorsHaveMarginEverywhere) {
 	float worst[2] = {};
 	for (int throttle = 0; throttle <= 100; throttle++) {
 		for (int rpm = 1000; rpm <= 8000; rpm += 250) {
@@ -149,7 +270,7 @@ TEST_F(Exige2zz, InjectorsHaveMarginEverywhere) {
 }
 
 // What both rows deliver together has to be the fuel that was asked for, with or without the upper row
-TEST_F(Exige2zz, BothRowsTogetherDeliverTheFuelAskedFor) {
+TEST_F(Exige2zzItb, BothRowsTogetherDeliverTheFuelAskedFor) {
 	// Points where both rows are out of the short pulses, which have their own correction
 	for (float throttle : {40.0f, 50.0f, 65.0f, 100.0f}) {
 		for (float rpm : {2000.0f, 4000.0f, 4750.0f, 5500.0f, 7000.0f}) {
@@ -166,7 +287,7 @@ TEST_F(Exige2zz, BothRowsTogetherDeliverTheFuelAskedFor) {
 	}
 }
 
-TEST_F(Exige2zz, IdleFuelFollowsManifoldPressure) {
+TEST_F(Exige2zzItb, IdleFuelFollowsManifoldPressure) {
 	IdlingController idler;
 	engine->engineModules.get<IdleController>().set(&idler);
 
@@ -188,25 +309,11 @@ TEST_F(Exige2zz, IdleFuelFollowsManifoldPressure) {
 }
 
 TEST_F(Exige2zz, TimingAndMixtureStayCautious) {
-	for (int throttle = 0; throttle <= 100; throttle += 5) {
-		for (int rpm = 1000; rpm <= 8000; rpm += 250) {
-			SCOPED_TRACE(testing::Message() << throttle << " % at " << rpm << " rpm");
-			const float advance = interpolate3d(
-				config->ignitionTable, config->ignitionLoadBins, throttle, config->ignitionRpmBins, rpm);
-			const float fullThrottleAdvance = interpolate3d(
-				config->ignitionTable, config->ignitionLoadBins, 100, config->ignitionRpmBins, rpm);
-			const float lambda = interpolate3d(
-				config->lambdaTable, config->lambdaLoadBins, throttle, config->lambdaRpmBins, rpm);
-			EXPECT_GE(advance, fullThrottleAdvance - 0.1f);
-			EXPECT_LE(advance, 33.1f);
-			EXPECT_GE(lambda, 0.84f);
-			EXPECT_LE(lambda, 0.96f);
-			if (throttle == 100) {
-				EXPECT_LE(advance, 21.1f);
-				EXPECT_NEAR(0.85f, lambda, EPS2D);
-			}
-		}
-	}
+	checkTimingAndMixture();
+}
+
+TEST_F(Exige2zzItb, TimingAndMixtureStayCautious) {
+	checkTimingAndMixture();
 }
 
 TEST_F(Exige2zz, ColdAndHotEngineAreLimited) {

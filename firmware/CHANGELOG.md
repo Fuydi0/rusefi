@@ -55,7 +55,7 @@ Release template (copy/paste this for new release):
  - better MLVLG v2 support: logs have embedded tune
  - Nissan VK56DE (36-1-1) crank and PHASE cam triggers
  - Rover K-Series 4-11-5-12 flywheel trigger
- - Exige 2ZZ base tune on super-uaEFI (Toyota 2ZZ-GE), replaces the Exige K18 one
+ - Exige 2ZZ base tunes on super-uaEFI (Toyota 2ZZ-GE), original intake or four throttles and eight injectors, replace the Exige K18 one
  - VVL/switched cam control: optional activation RPM window (no hunting around the threshold) and minimum oil pressure
  - On-board wideband controllers can be updated from, and for, a CAN bus at 1 Mbit/s
 

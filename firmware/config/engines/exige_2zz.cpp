@@ -1,8 +1,11 @@
 /**
  * @file exige_2zz.cpp
  *
- * Exige project: Toyota 2ZZ-GE (1.8, variable intake cam timing and two-stage cam lift) with four BMW S1000RR
- * throttles, two rows of injectors, E85, on a super-uaEFI board.
+ * Exige project: Toyota 2ZZ-GE (1.8, variable intake cam timing and two-stage cam lift), E85, on a super-uaEFI board.
+ *
+ * Two intakes, one base tune for each:
+ * - setExige2zz: original electronic throttle (Lotus, model year 2006 on) and original injectors
+ * - setExige2zzItb: four BMW S1000RR throttles and two rows of injectors
  *
  * This is a base tune, for the first start and for the first runs on a dyno. It is not a finished tune.
  * Injection stays off until the timing has been checked with a timing light: see exige/README.md.
@@ -22,8 +25,7 @@
 #include "hellen_meta.h"
 #endif // HW_HELLEN_SUPER_UAEFI
 
-// Alpha-N: every "load" axis of this tune is the throttle opening, in percent. The steps are narrow at the
-// bottom, where individual throttles change the airflow the most.
+// Throttle opening, in percent. The steps are narrow at the bottom, where the airflow changes the most.
 static constexpr uint16_t throttleBins[16] = {0, 2, 4, 6, 8, 10, 13, 16, 20, 25, 30, 40, 50, 65, 80, 100};
 static constexpr uint16_t rpmBins[16] = {
 	800, 1200, 1600, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5400, 5800, 6100, 6600, 7300, 8000};
@@ -34,12 +36,19 @@ static constexpr uint16_t rpmBins[16] = {
 static constexpr uint16_t liftRpm = 6200;
 static constexpr uint16_t liftRpmWindow = 200;
 
+// Original intake. Full throttle filling, from the published torque curve of the engine.
+static constexpr float fullThrottleFilling[16] = {
+	60.3f, 65.5f, 70.7f, 76.3f, 78.5f, 79.9f, 84.5f, 90.8f, 91.4f, 92.2f, 91.6f, 91.9f, 100.6f, 106.3f, 109.5f, 106.6f};
+// Original intake. Speed density: every "load" axis is the manifold pressure, in kPa.
+static constexpr uint16_t manifoldBins[16] = {20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 105};
+
+// Individual throttles. Alpha-N: every "load" axis is throttleBins.
 // Cylinder filling against the airbox pressure and the intake air temperature.
 // Last row: from the published torque curve of the original engine, plus up to 8 % at high speed for the individual
 // throttles. That gain is estimated. Every other row: share of the full throttle filling that the same throttles let
 // through for the same airflow, from a filling model of one cylinder behind its own throttle.
 // Above liftRpm the table only holds with the cams on their high lift.
-static constexpr float fillingTable[16][16] = {
+static constexpr float itbFillingTable[16][16] = {
 	{24.4f, 19.3f, 14.9f, 12.0f, 9.6f, 8.0f, 6.8f, 6.2f, 5.5f, 4.9f, 4.5f, 4.3f, 4.1f, 3.7f, 3.4f, 3.1f},
 	{34.1f, 31.0f, 28.3f, 24.6f, 20.3f, 17.0f, 14.6f, 13.2f, 11.8f, 10.6f, 9.7f, 9.1f, 8.7f, 8.1f, 7.2f, 6.7f},
 	{39.6f, 37.0f, 35.8f, 34.6f, 30.9f, 27.5f, 24.4f, 22.3f, 20.0f, 18.1f, 16.5f, 15.5f, 14.9f, 13.8f, 12.4f, 11.3f},
@@ -105,18 +114,13 @@ static void setPins() {
 	engineConfiguration->auxLinear1.hwChannel = MM100_IN_CRANK_ANALOG; // gear lever, selection axis
 	engineConfiguration->auxLinear2.hwChannel = MM100_IN_CAM_ANALOG; // gear lever, engagement axis
 
-	// Lower row, one per cylinder
+	// One per cylinder, under the throttle
 	engineConfiguration->injectionPins[0] = Gpio::MM100_INJ1;
 	engineConfiguration->injectionPins[1] = Gpio::MM100_INJ2;
 	engineConfiguration->injectionPins[2] = Gpio::MM100_INJ3;
 	engineConfiguration->injectionPins[3] = Gpio::MM100_INJ4;
 	engineConfiguration->injectionPins[4] = Gpio::Unassigned;
 	engineConfiguration->injectionPins[5] = Gpio::Unassigned;
-	// Upper row, one per cylinder
-	engineConfiguration->injectionPinsStage2[0] = Gpio::MM100_INJ5;
-	engineConfiguration->injectionPinsStage2[1] = Gpio::MM100_INJ6;
-	engineConfiguration->injectionPinsStage2[2] = Gpio::MM100_SPI2_CS; // INJ_7 of the board
-	engineConfiguration->injectionPinsStage2[3] = Gpio::MM100_SPI2_SCK; // INJ_8 of the board
 	engineConfiguration->ignitionPins[4] = Gpio::Unassigned;
 	engineConfiguration->ignitionPins[5] = Gpio::Unassigned;
 
@@ -170,7 +174,20 @@ static void setSensors() {
 	setLeverSensor(engineConfiguration->auxLinear1);
 	setLeverSensor(engineConfiguration->auxLinear2);
 
-	// Throttles and pedal: to be calibrated on the car
+	// Pedal and individual throttles: to be calibrated on the car
+}
+
+// Electronic throttle of the 2ZZ-GE in the Lotus from model year 2006 on
+static void setOriginalThrottle() {
+	// First track 0.69 V closed, 3.87 V open. Second track 2.25 V, and 4.94 V where it stops rising, before the throttle
+	// is fully open. Lotus: +-5 %, so these only get the calibration started.
+	// https://www.primauto.net/LotusServiceManualEliseS2/Service%20note%20codici%20EOBD%20Lotus%20toyota.pdf
+	setTPS1Calibration(
+		convertVoltageTo10bitADC(0.69f), convertVoltageTo10bitADC(3.87f),
+		convertVoltageTo10bitADC(2.25f), convertVoltageTo10bitADC(4.94f));
+	engineConfiguration->useFordRedundantTps = true;
+	// Opening where the second track stops rising. Usual value for a Toyota throttle: to be measured on this one.
+	engineConfiguration->tpsSecondaryMaximum = 65;
 }
 
 static void setInjector(injector_s& injector, float flow, const float (&deadTime)[2][8]) {
@@ -183,8 +200,47 @@ static void setInjector(injector_s& injector, float flow, const float (&deadTime
 	copyTable(injector.battLagCorrTable, deadTime);
 }
 
+static void setFuelRail() {
+	// Returnless rail, regulated by the speed of the pump, with its own pressure sensor
+	engineConfiguration->injectorCompensationMode = ICM_SensedRailPressure;
+	engineConfiguration->injectorPressureType = IPT_Low;
+	engineConfiguration->fuelPressureSensorMode = FPM_Gauge;
+
+	// The engine runs lean when a row stays open all the time: cut before that
+	engineConfiguration->maxInjectorDutyInstant = 95;
+	engineConfiguration->maxInjectorDutySustained = 85;
+	engineConfiguration->maxInjectorDutySustainedTimeout = 0.5f;
+}
+
+static void setOriginalInjectors() {
+	// Usual figure for this injector, 310 cc/min, taken at the 3 bar of the original rail:
+	// https://support.haltech.com/portal/en/kb/articles/2zz-ge-engine
+	engineConfiguration->fuelReferencePressure = 300;
+	// Two tuners found 0.93 ms at 14 V, the slope comes from an Apexi base map for the same injector:
+	// https://www.hpacademy.com/forum/general-tuning-discussion/show/looking-for-2zz-yellow-310cc-injectors-dead-time
+	// The effect of the pressure is not known. To be measured on a bench, like the flow.
+	static constexpr float deadTime[2][8] = {
+		{2.15f, 1.87f, 1.59f, 1.40f, 1.21f, 1.07f, 0.93f, 0.82f},
+		{2.15f, 1.87f, 1.59f, 1.40f, 1.21f, 1.07f, 0.93f, 0.82f},
+	};
+	setInjector(engineConfiguration->injector, 310, deadTime);
+	engineConfiguration->injectorNonlinearMode = INJ_None;
+	engineConfiguration->enableStagedInjection = false;
+}
+
 // Measured on the injectors of the car, flow at 4 bar
-static void setInjectors() {
+static void setTwoRowsOfInjectors() {
+#ifdef HW_HELLEN_SUPER_UAEFI
+	// Upper row, one per cylinder
+	engineConfiguration->injectionPinsStage2[0] = Gpio::MM100_INJ5;
+	engineConfiguration->injectionPinsStage2[1] = Gpio::MM100_INJ6;
+	engineConfiguration->injectionPinsStage2[2] = Gpio::MM100_SPI2_CS; // INJ_7 of the board
+	engineConfiguration->injectionPinsStage2[3] = Gpio::MM100_SPI2_SCK; // INJ_8 of the board
+#endif // HW_HELLEN_SUPER_UAEFI
+
+	engineConfiguration->fuelReferencePressure = 400;
+	engineConfiguration->secondaryInjectorFuelReferencePressure = 400;
+	engineConfiguration->secondaryInjectorCompensationMode = ICM_SensedRailPressure;
 	static constexpr float lowerDeadTime[2][8] = {
 		{1.850f, 1.526f, 1.203f, 1.034f, 0.865f, 0.758f, 0.652f, 0.576f},
 		{2.264f, 1.836f, 1.409f, 1.196f, 0.984f, 0.849f, 0.715f, 0.672f},
@@ -205,14 +261,6 @@ static void setInjectors() {
 	engineConfiguration->injectorCorrectionPolynomial[2] = 0.6771f;
 	engineConfiguration->injectorCorrectionPolynomial[3] = -0.1575f;
 
-	// Returnless rail, regulated by the speed of the pump, with its own pressure sensor
-	engineConfiguration->fuelReferencePressure = 400;
-	engineConfiguration->secondaryInjectorFuelReferencePressure = 400;
-	engineConfiguration->injectorCompensationMode = ICM_SensedRailPressure;
-	engineConfiguration->secondaryInjectorCompensationMode = ICM_SensedRailPressure;
-	engineConfiguration->injectorPressureType = IPT_Low;
-	engineConfiguration->fuelPressureSensorMode = FPM_Gauge;
-
 	// Share of the fuel that the upper row delivers. None at small load, where its pulses would be too short to be
 	// accurate, then straight to a real share. At full power both rows are open for about the same time.
 	static constexpr uint16_t loadBins[6] = {0, 20, 30, 50, 80, 100};
@@ -229,11 +277,6 @@ static void setInjectors() {
 	copyArray(config->injectorStagingLoadBins, loadBins);
 	copyArray(config->injectorStagingRpmBins, stagingRpmBins);
 	copyTable(config->injectorStagingTable, staging);
-
-	// The engine runs lean when a row stays open all the time: cut before that
-	engineConfiguration->maxInjectorDutyInstant = 95;
-	engineConfiguration->maxInjectorDutySustained = 85;
-	engineConfiguration->maxInjectorDutySustainedTimeout = 0.5f;
 }
 
 static void setFuelPump() {
@@ -247,13 +290,77 @@ static void setFuelPump() {
 	setTable(config->fuelPumpBaseDutyTable, 60);
 }
 
-static void setAir() {
+// Filling at a given manifold pressure, as a share of the filling at full throttle: the burnt gas left in the cylinder
+// takes more room when the manifold pressure is low. Usual formula for an ideal cycle, see Heywood, "Internal
+// Combustion Engine Fundamentals", chapter 6.
+static float getPressureShare(float manifoldPressure) {
+	constexpr float compression = 11.5f;
+	constexpr float gamma = 1.35f;
+	return (gamma - 1) / gamma + (compression - STD_ATMOSPHERE / manifoldPressure) / (gamma * (compression - 1));
+}
+
+// Value number `index` when `points` are spread evenly over `size` cells, the first and the last ones included
+template <size_t N> static float spread(const float (&points)[N], size_t index, size_t size) {
+	const float position = static_cast<float>(index) * (N - 1) / (size - 1);
+	const size_t low = minI(static_cast<int>(position), N - 2);
+	return points[low] + (points[low + 1] - points[low]) * (position - low);
+}
+
+static void setPlenumAir() {
+	setAlgorithm(engine_load_mode_e::LM_SPEED_DENSITY);
+	copyArray(config->veLoadBins, manifoldBins);
+	copyArray(config->veRpmBins, rpmBins);
+	for (size_t load = 0; load < efi::size(manifoldBins); load++) {
+		const float share = getPressureShare(manifoldBins[load]);
+		for (size_t rpm = 0; rpm < efi::size(rpmBins); rpm++) {
+			config->veTable[load][rpm] = fullThrottleFilling[rpm] * share;
+		}
+	}
+	engineConfiguration->useSeparateVeForIdle = false;
+
+	// The filling is given against the intake air temperature: what the air gains on the hot walls is already in it
+	engineConfiguration->tChargeMode = TCHARGE_MODE_RPM_TPS;
+	engineConfiguration->tChargeMinRpmMinTps = 1;
+	engineConfiguration->tChargeMinRpmMaxTps = 1;
+	engineConfiguration->tChargeMaxRpmMinTps = 1;
+	engineConfiguration->tChargeMaxRpmMaxTps = 1;
+
+	// Manifold pressure sensor lost: pressure guessed from the throttle. Airflow of a 60 mm throttle, estimated.
+	static constexpr float openings[6] = {0, 8, 16, 25, 45, 100};
+	static constexpr float speeds[6] = {800, 2000, 3500, 5000, 6500, 8000};
+	static constexpr float pressure[6][6] = {
+		{15, 9, 9, 9, 9, 9},
+		{89, 45, 26, 19, 15, 14},
+		{99, 84, 58, 39, 29, 24},
+		{101, 96, 84, 68, 50, 42},
+		{101, 100, 98, 94, 87, 81},
+		{101, 101, 101, 101, 100, 99},
+	};
+	// The size of the table in the ECU depends on the board: spread these points over it
+	for (size_t load = 0; load < efi::size(config->mapEstimateTpsBins); load++) {
+		config->mapEstimateTpsBins[load] = spread(openings, load, efi::size(config->mapEstimateTpsBins));
+	}
+	for (size_t rpm = 0; rpm < efi::size(config->mapEstimateRpmBins); rpm++) {
+		config->mapEstimateRpmBins[rpm] = static_cast<uint16_t>(spread(speeds, rpm, efi::size(config->mapEstimateRpmBins)));
+	}
+	for (size_t load = 0; load < efi::size(config->mapEstimateTpsBins); load++) {
+		for (size_t rpm = 0; rpm < efi::size(config->mapEstimateRpmBins); rpm++) {
+			float column[6];
+			for (size_t i = 0; i < efi::size(column); i++) {
+				column[i] = spread(pressure[i], rpm, efi::size(config->mapEstimateRpmBins));
+			}
+			config->mapEstimateTable[load][rpm] = spread(column, load, efi::size(config->mapEstimateTpsBins));
+		}
+	}
+}
+
+static void setItbAir() {
 	setAlgorithm(engine_load_mode_e::LM_ALPHA_N);
 	engineConfiguration->alphaNUseAirboxPressure = true;
 	engineConfiguration->alphaNUseIat = true;
 	copyArray(config->veLoadBins, throttleBins);
 	copyArray(config->veRpmBins, rpmBins);
-	copyTable(config->veTable, fillingTable);
+	copyTable(config->veTable, itbFillingTable);
 
 	// Throttle sensor lost: manifold pressure takes over, with a limited engine speed
 	engineConfiguration->alphaNMapFallbackVe = 85;
@@ -279,16 +386,6 @@ static void setFuel() {
 	engineConfiguration->stoichRatioPrimary = 14.7f;
 	engineConfiguration->stoichRatioSecondary = 9.0f;
 	engineConfiguration->flexFallbackEthanol = 85;
-
-	// Rich where the cylinders are full, close to stoichiometric elsewhere. Estimated, cautious.
-	copyArray(config->lambdaLoadBins, throttleBins);
-	copyArray(config->lambdaRpmBins, rpmBins);
-	for (size_t load = 0; load < efi::size(throttleBins); load++) {
-		for (size_t rpm = 0; rpm < efi::size(rpmBins); rpm++) {
-			const float fill = fillingTable[load][rpm] / fillingTable[efi::size(throttleBins) - 1][rpm];
-			config->lambdaTable[load][rpm] = interpolateClamped(0.70f, 0.95f, 0.95f, 0.85f, fill);
-		}
-	}
 
 	// No learning and no correction on top of a base tune: the errors must stay visible
 	engineConfiguration->fuelClosedLoopCorrectionEnabled = false;
@@ -317,20 +414,36 @@ static void setFuel() {
 	}
 }
 
-static void setIgnition() {
-	// Gasoline values: ethanol only allows more, and the ECU loses that part when the flex sensor fails.
+// Filling of the cylinders, as a share of what they take at full throttle at the same speed
+static float getPlenumFill(size_t load, size_t /*rpm*/) {
+	return manifoldBins[load] / 100.0f;
+}
+
+static float getItbFill(size_t load, size_t rpm) {
+	return itbFillingTable[load][rpm] / itbFillingTable[efi::size(throttleBins) - 1][rpm];
+}
+
+static void setMixtureAndAdvance(const uint16_t (&loadBins)[16], float (*getFill)(size_t load, size_t rpm)) {
+	copyArray(config->lambdaLoadBins, loadBins);
+	copyArray(config->lambdaRpmBins, rpmBins);
+	copyArray(config->ignitionLoadBins, loadBins);
+	copyArray(config->ignitionRpmBins, rpmBins);
+
+	// Advance: gasoline values. Ethanol only allows more, and the ECU loses that part when the flex sensor fails.
 	// Full throttle row, then up to 12 degrees more where the cylinders are poorly filled. Estimated, cautious.
 	// Lower than on an engine with less compression, and flat where the high lift fills the cylinders better.
 	static constexpr float fullThrottle[16] = {6, 8, 10, 12, 14, 15, 16, 16, 16, 17, 18, 18, 18, 18, 20, 21};
-	copyArray(config->ignitionLoadBins, throttleBins);
-	copyArray(config->ignitionRpmBins, rpmBins);
-	for (size_t load = 0; load < efi::size(throttleBins); load++) {
+	for (size_t load = 0; load < efi::size(loadBins); load++) {
 		for (size_t rpm = 0; rpm < efi::size(rpmBins); rpm++) {
-			const float fill = fillingTable[load][rpm] / fillingTable[efi::size(throttleBins) - 1][rpm];
+			const float fill = getFill(load, rpm);
+			// Rich where the cylinders are full, close to stoichiometric elsewhere. Estimated, cautious.
+			config->lambdaTable[load][rpm] = interpolateClamped(0.70f, 0.95f, 0.95f, 0.85f, fill);
 			config->ignitionTable[load][rpm] = fullThrottle[rpm] + interpolateClamped(0.4f, 12, 1, 0, fill);
 		}
 	}
+}
 
+static void setIgnition() {
 	// Original coils with a built-in driver. They are full after 2.4 ms at 14 V according to a tuner who measured the
 	// same family, who runs them at 2.1: https://forums.linkecu.com/topic/9515-dwell-times-denso-099700-2550/
 	// Check the current on these.
@@ -369,7 +482,7 @@ static void setCamControl() {
 	lift.ignitionRetard = 0;
 }
 
-static void setIdle() {
+static void setIdle(float coldOpening, float hotOpening) {
 	static constexpr float warmupBins[CLT_CURVE_SIZE] = {
 		-40, -30, -20, -10, 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110};
 	copyArray(config->cltIdleRpmBins, warmupBins);
@@ -384,13 +497,14 @@ static void setIdle() {
 	setLinearCurve(config->cltIdleCorrBins, -20, 85, 1);
 	for (auto& row : config->cltIdleCorrTable) {
 		for (size_t i = 0; i < efi::size(row); i++) {
-			row[i] = interpolateClamped(0, 20, 80, 5, config->cltIdleCorrBins[i]);
+			row[i] = interpolateClamped(0, coldOpening, 80, hotOpening, config->cltIdleCorrBins[i]);
 		}
 	}
-	setArrayValues(config->cltCrankingCorr, 30);
+	setArrayValues(config->cltCrankingCorr, coldOpening + 10);
 }
 
-static void setLimits() {
+// minLoad: the mixture is watched above this load
+static void setLimits(float minLoad) {
 	// Lotus allows 8000 rpm continuously and 8500 for a moment. The oil pump and the lift bolts of the early engines
 	// break first: raise it only with a stronger pump, the later bolts and a baffled oil sump.
 	engineConfiguration->rpmHardLimit = 8000;
@@ -411,14 +525,14 @@ static void setLimits() {
 
 	// Leaner than the target by this much under load: something is wrong with the fuel, cut
 	engineConfiguration->lambdaProtectionEnable = true;
-	engineConfiguration->lambdaProtectionMinLoad = 40;
+	engineConfiguration->lambdaProtectionMinLoad = minLoad;
 	engineConfiguration->lambdaProtectionMinTps = 40;
 	engineConfiguration->lambdaProtectionMinRpm = 3000;
 	engineConfiguration->lambdaProtectionTimeout = 0.5f;
-	engineConfiguration->lambdaProtectionRestoreLoad = 20;
+	engineConfiguration->lambdaProtectionRestoreLoad = minLoad - 20;
 	engineConfiguration->lambdaProtectionRestoreTps = 15;
 	engineConfiguration->lambdaProtectionRestoreRpm = 2500;
-	setLinearCurve(config->lambdaMaxDeviationLoadBins, 40, 100, 1);
+	setLinearCurve(config->lambdaMaxDeviationLoadBins, minLoad, 100, 1);
 	setLinearCurve(config->lambdaMaxDeviationRpmBins, 3000, 7500, 1);
 	setTable(config->lambdaMaxDeviationTable, 0.08f);
 
@@ -438,21 +552,33 @@ static void setLimits() {
 	setTable(config->maxKnockRetardTable, 2);
 }
 
+// Share of the maximum torque. Lines: throttle opening, columns: engine speed, see setScriptData
+static constexpr uint8_t plenumTorque[SCRIPT_TABLE_8][SCRIPT_TABLE_8] = {
+	{0, 0, 0, 0, 0, 0, 0, 0},
+	{42, 11, 0, 0, 0, 0, 0, 0},
+	{61, 40, 13, 0, 0, 0, 0, 0},
+	{65, 67, 40, 17, 4, 0, 0, 0},
+	{66, 80, 70, 53, 37, 28, 18, 6},
+	{67, 84, 85, 82, 74, 73, 66, 53},
+	{67, 85, 89, 91, 89, 95, 92, 81},
+	{67, 85, 89, 93, 93, 100, 99, 88},
+};
+static constexpr uint8_t itbTorque[SCRIPT_TABLE_8][SCRIPT_TABLE_8] = {
+	{19, 3, 0, 0, 0, 0, 0, 0},
+	{40, 32, 18, 5, 0, 0, 0, 0},
+	{52, 43, 34, 24, 16, 13, 5, 0},
+	{58, 57, 43, 34, 28, 27, 24, 16},
+	{60, 71, 59, 50, 42, 40, 36, 27},
+	{60, 76, 77, 75, 67, 67, 60, 49},
+	{61, 77, 82, 87, 88, 95, 91, 79},
+	{61, 78, 83, 89, 91, 100, 100, 90},
+};
+
 // Values read by the scripts of exige/lua and by exige_pdm.cpp, found by name
-static void setScriptData() {
+static void setScriptData(const uint8_t (&torque)[SCRIPT_TABLE_8][SCRIPT_TABLE_8]) {
 	// Share of the maximum torque, for the traction control of the ABS module. Estimated from the filling.
 	static constexpr int16_t torqueThrottle[SCRIPT_TABLE_8] = {0, 5, 10, 16, 25, 40, 65, 100};
 	static constexpr int16_t torqueRpm[SCRIPT_TABLE_8] = {800, 2000, 3500, 5000, 6000, 6600, 7300, 8000};
-	static constexpr float torque[SCRIPT_TABLE_8][SCRIPT_TABLE_8] = {
-		{19, 3, 0, 0, 0, 0, 0, 0},
-		{40, 32, 18, 5, 0, 0, 0, 0},
-		{52, 43, 34, 24, 16, 13, 5, 0},
-		{58, 57, 43, 34, 28, 27, 24, 16},
-		{60, 71, 59, 50, 42, 40, 36, 27},
-		{60, 76, 77, 75, 67, 67, 60, 49},
-		{61, 77, 82, 87, 88, 95, 91, 79},
-		{61, 78, 83, 89, 91, 100, 100, 90},
-	};
 	strcpy(config->scriptTableName[0], "TorquePct");
 	copyArray(config->scriptTable1LoadBins, torqueThrottle);
 	copyArray(config->scriptTable1RpmBins, torqueRpm);
@@ -515,23 +641,41 @@ static void setShiftCut() {
 	setTable(config->torqueReductionTimeTable, 500);
 }
 
-void setExige2zz() {
+static void setCommon() {
 	setEngine();
 	setPins();
 	setSensors();
-	setAir();
 	setFuel();
-	setInjectors();
+	setFuelRail();
 	setFuelPump();
 	setIgnition();
 	setCamControl();
-	setIdle();
-	setLimits();
 	setShiftCut();
-	setScriptData();
 
 	// The bus of the car, see exige/can/exige.dbc
 	engineConfiguration->canBaudRate = B1MBPS;
 	engineConfiguration->canSleepPeriodMs = 20;
 	engineConfiguration->exigePdmCanEnabled = true;
+}
+
+void setExige2zz() {
+	setCommon();
+	setOriginalThrottle();
+	setOriginalInjectors();
+	setPlenumAir();
+	setMixtureAndAdvance(manifoldBins, getPlenumFill);
+	// a single throttle opens further than four for the same air
+	setIdle(45, 20);
+	setLimits(60);
+	setScriptData(plenumTorque);
+}
+
+void setExige2zzItb() {
+	setCommon();
+	setTwoRowsOfInjectors();
+	setItbAir();
+	setMixtureAndAdvance(throttleBins, getItbFill);
+	setIdle(20, 5);
+	setLimits(40);
+	setScriptData(itbTorque);
 }
