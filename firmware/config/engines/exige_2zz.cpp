@@ -1,22 +1,22 @@
 /**
- * @file exige_k18.cpp
+ * @file exige_2zz.cpp
  *
- * Exige project: Rover K-Series 1.8 with the VVC head on fixed cams, four BMW S1000RR throttles, two rows of
- * injectors, E85, on a super-uaEFI board.
+ * Exige project: Toyota 2ZZ-GE (1.8, variable intake cam timing and two-stage cam lift) with four BMW S1000RR
+ * throttles, two rows of injectors, E85, on a super-uaEFI board.
  *
  * This is a base tune, for the first start and for the first runs on a dyno. It is not a finished tune.
  * Injection stays off until the timing has been checked with a timing light: see exige/README.md.
  *
  * Where the numbers come from is written next to them:
- * - simulated: the engine simulation of the project, full throttle, 3500 to 8000 rpm
+ * - published: SAE paper 2000-01-0671 (torque curve of the original engine), Lotus and Toyota workshop manuals
  * - datasheet or measured on the part
- * - estimated: to be replaced by a dyno or by more simulation points
+ * - estimated: to be replaced by a dyno or by a simulation of this engine
  */
 
 #include "pch.h"
 
 #include "defaults.h"
-#include "exige_k18.h"
+#include "exige_2zz.h"
 
 #ifdef HW_HELLEN_SUPER_UAEFI
 #include "hellen_meta.h"
@@ -26,49 +26,59 @@
 // bottom, where individual throttles change the airflow the most.
 static constexpr uint16_t throttleBins[16] = {0, 2, 4, 6, 8, 10, 13, 16, 20, 25, 30, 40, 50, 65, 80, 100};
 static constexpr uint16_t rpmBins[16] = {
-	800, 1200, 1600, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000};
+	800, 1200, 1600, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5400, 5800, 6100, 6600, 7300, 8000};
+
+// Engine speed where the oil valve switches the cams to their high lift, and where it lets them back down.
+// Same values as Lotus: https://www.primauto.net/LotusServiceManualEliseS2/nuovi2017/Elise-1zz-2zz-1zr-Exige-211-Service-Manual.pdf
+// The steps of rpmBins are narrow around it: the filling changes there from one cam to the other.
+static constexpr uint16_t liftRpm = 6200;
+static constexpr uint16_t liftRpmWindow = 200;
 
 // Cylinder filling against the airbox pressure and the intake air temperature.
-// Last row from 3500 rpm: simulated. Last row below, and every other row: estimated with a filling model of one
-// cylinder behind its own throttle. The estimate is within 3 % above 65 % throttle and 10 % above 30 %, but only
-// within 35 % on a closed throttle.
+// Last row: from the published torque curve of the original engine, plus up to 8 % at high speed for the individual
+// throttles. That gain is estimated. Every other row: share of the full throttle filling that the same throttles let
+// through for the same airflow, from a filling model of one cylinder behind its own throttle.
+// Above liftRpm the table only holds with the cams on their high lift.
 static constexpr float fillingTable[16][16] = {
-	{26.5f, 19.3f, 14.7f, 11.9f, 9.5f, 8.0f, 6.8f, 6.1f, 5.4f, 4.9f, 4.5f, 4.1f, 3.8f, 3.5f, 3.3f, 3.1f},
-	{38.4f, 33.9f, 29.3f, 24.6f, 20.2f, 16.9f, 14.5f, 13.1f, 11.8f, 10.5f, 9.6f, 8.9f, 8.2f, 7.6f, 7.0f, 6.6f},
-	{45.5f, 40.7f, 38.2f, 35.5f, 31.3f, 27.8f, 24.2f, 22.2f, 20.1f, 17.8f, 16.4f, 15.2f, 14.0f, 12.9f, 12.1f, 11.2f},
-	{51.9f, 45.6f, 42.7f, 41.0f, 38.1f, 36.1f, 33.2f, 32.0f, 29.7f, 26.4f, 24.5f, 23.0f, 21.0f, 19.4f, 18.0f, 16.8f},
-	{57.9f, 50.5f, 46.5f, 44.3f, 42.6f, 41.0f, 38.3f, 39.6f, 38.7f, 35.0f, 33.3f, 32.3f, 29.7f, 27.3f, 25.5f, 23.7f},
-	{63.2f, 55.6f, 50.9f, 47.9f, 45.4f, 44.0f, 42.4f, 44.5f, 44.1f, 40.9f, 40.3f, 40.1f, 37.7f, 35.1f, 33.3f, 31.4f},
-	{68.7f, 61.9f, 57.7f, 53.8f, 50.5f, 47.9f, 46.1f, 49.1f, 49.8f, 47.1f, 47.3f, 47.9f, 45.8f, 44.0f, 42.4f, 40.3f},
-	{71.5f, 67.0f, 63.2f, 59.8f, 55.9f, 53.0f, 50.0f, 53.2f, 54.0f, 50.8f, 51.2f, 52.8f, 51.5f, 50.0f, 49.5f, 47.5f},
-	{72.8f, 70.8f, 69.6f, 66.6f, 62.9f, 59.4f, 56.1f, 59.8f, 60.1f, 55.8f, 56.5f, 58.2f, 56.1f, 54.2f, 53.7f, 52.5f},
-	{73.5f, 72.4f, 74.0f, 73.2f, 70.4f, 67.0f, 63.8f, 68.5f, 69.1f, 63.6f, 64.0f, 65.6f, 62.7f, 60.3f, 59.3f, 57.1f},
-	{73.8f, 73.1f, 75.4f, 76.6f, 76.0f, 74.0f, 69.9f, 76.8f, 78.6f, 71.8f, 72.1f, 73.9f, 70.7f, 67.4f, 65.7f, 62.7f},
-	{74.0f, 73.8f, 76.6f, 78.3f, 79.8f, 80.6f, 79.2f, 90.6f, 94.2f, 86.1f, 87.4f, 90.5f, 86.3f, 82.4f, 79.7f, 76.3f},
-	{74.2f, 74.2f, 77.1f, 79.0f, 80.8f, 82.2f, 81.8f, 96.4f, 103.1f, 95.9f, 99.5f, 104.9f, 100.1f, 95.0f, 92.7f, 88.0f},
-	{74.4f, 74.6f, 77.4f, 79.5f, 81.5f, 83.1f, 82.9f, 98.4f, 106.6f, 100.7f, 106.7f, 115.1f, 111.9f, 107.9f, 106.1f, 101.4f},
-	{74.7f, 75.3f, 77.7f, 79.8f, 81.8f, 83.4f, 83.3f, 99.2f, 107.6f, 101.9f, 108.4f, 118.0f, 115.8f, 112.8f, 112.1f, 107.9f},
-	{75.0f, 76.0f, 78.0f, 80.0f, 82.0f, 83.7f, 83.6f, 99.7f, 108.3f, 102.5f, 109.3f, 119.2f, 117.4f, 114.7f, 114.6f, 111.0f},
+	{24.4f, 19.3f, 14.9f, 12.0f, 9.6f, 8.0f, 6.8f, 6.2f, 5.5f, 4.9f, 4.5f, 4.3f, 4.1f, 3.7f, 3.4f, 3.1f},
+	{34.1f, 31.0f, 28.3f, 24.6f, 20.3f, 17.0f, 14.6f, 13.2f, 11.8f, 10.6f, 9.7f, 9.1f, 8.7f, 8.1f, 7.2f, 6.7f},
+	{39.6f, 37.0f, 35.8f, 34.6f, 30.9f, 27.5f, 24.4f, 22.3f, 20.0f, 18.1f, 16.5f, 15.5f, 14.9f, 13.8f, 12.4f, 11.3f},
+	{44.4f, 41.7f, 40.0f, 39.7f, 37.2f, 35.1f, 33.5f, 31.6f, 28.9f, 26.7f, 24.5f, 23.1f, 22.4f, 20.8f, 18.5f, 17.0f},
+	{48.7f, 46.4f, 43.8f, 43.0f, 41.3f, 39.7f, 38.8f, 38.2f, 36.2f, 34.5f, 32.4f, 31.0f, 30.8f, 29.3f, 26.2f, 24.0f},
+	{52.4f, 50.9f, 48.1f, 46.6f, 44.2f, 42.6f, 42.9f, 42.8f, 40.9f, 39.2f, 37.9f, 36.8f, 37.6f, 36.8f, 34.1f, 31.8f},
+	{56.2f, 56.0f, 54.1f, 52.4f, 49.2f, 46.6f, 46.7f, 47.0f, 45.3f, 44.2f, 43.6f, 42.8f, 44.4f, 44.4f, 43.3f, 40.8f},
+	{58.0f, 59.6f, 59.0f, 58.1f, 54.5f, 51.6f, 50.7f, 50.9f, 49.1f, 47.9f, 47.1f, 46.2f, 48.4f, 49.4f, 50.2f, 48.1f},
+	{58.9f, 62.1f, 64.1f, 64.5f, 61.2f, 57.8f, 56.9f, 57.2f, 55.1f, 53.4f, 51.7f, 50.9f, 53.4f, 54.1f, 54.4f, 53.1f},
+	{59.3f, 63.1f, 67.2f, 70.4f, 68.3f, 65.1f, 64.7f, 65.4f, 63.1f, 61.3f, 58.9f, 57.8f, 60.4f, 60.8f, 60.2f, 57.8f},
+	{59.5f, 63.6f, 68.2f, 73.3f, 73.2f, 71.5f, 70.9f, 72.8f, 71.0f, 69.6f, 66.5f, 65.2f, 68.0f, 68.5f, 66.8f, 63.4f},
+	{59.7f, 64.0f, 69.2f, 74.8f, 76.5f, 77.1f, 80.5f, 84.9f, 84.1f, 83.3f, 79.8f, 78.6f, 82.7f, 83.7f, 81.2f, 77.2f},
+	{59.8f, 64.3f, 69.6f, 75.5f, 77.4f, 78.5f, 83.3f, 89.5f, 90.1f, 90.8f, 88.9f, 88.5f, 94.8f, 97.1f, 94.3f, 89.0f},
+	{59.9f, 64.6f, 69.9f, 75.9f, 78.0f, 79.3f, 84.5f, 91.2f, 92.3f, 93.7f, 93.3f, 93.8f, 102.5f, 107.5f, 107.7f, 102.6f},
+	{60.1f, 65.0f, 70.3f, 76.2f, 78.3f, 79.6f, 84.9f, 91.9f, 93.1f, 94.6f, 94.4f, 95.1f, 104.5f, 110.8f, 113.5f, 109.2f},
+	{60.3f, 65.5f, 70.7f, 76.4f, 78.5f, 79.9f, 85.2f, 92.3f, 93.6f, 95.2f, 95.0f, 95.8f, 105.4f, 112.1f, 115.9f, 112.3f},
 };
 
 static void setEngine() {
-	strcpy(engineConfiguration->engineMake, "Rover");
-	strcpy(engineConfiguration->engineCode, "K18 VVC head");
+	strcpy(engineConfiguration->engineMake, "Toyota");
+	strcpy(engineConfiguration->engineCode, "2ZZ-GE");
 	strcpy(engineConfiguration->vehicleName, "Exige S1");
 
 	setInline4();
 	engineConfiguration->displacement = 1.796f;
-	engineConfiguration->compressionRatio = 10.5f;
+	engineConfiguration->compressionRatio = 11.5f;
 	// also sets the frequency at which knock is listened to
-	engineConfiguration->cylinderBore = 80;
+	engineConfiguration->cylinderBore = 82;
 
 	setCrankOperationMode();
-	// The flywheel that the original ECU of the car reads. If the ECU sees teeth but never synchronizes, the engine
-	// has the other one: TT_ROVER_K, nothing else to change. See docs/triggers/rover-k-series.md
-	engineConfiguration->trigger.type = trigger_type_e::TT_ROVER_K_4_11_5_12;
-	engineConfiguration->globalTriggerAngleOffset = 0;
-	// Cam target unknown so far. Until it is recognized, ignition stays in wasted spark: the engine runs anyway.
-	engineConfiguration->vvtMode[0] = VVT_SINGLE_TOOTH;
+	// Crank wheel of the engine: 36 teeth minus 2. The first tooth after the gap comes 225 degrees before the top dead
+	// center of cylinders 1 and 4 according to Lotus. To be confirmed with a timing light.
+	engineConfiguration->trigger.type = trigger_type_e::TT_TOOTHED_WHEEL_36_2;
+	engineConfiguration->globalTriggerAngleOffset = 225;
+	// Three teeth on the intake cam, at the places of a wheel of four with one missing. The offset is the one of the
+	// 1NZ-FE, a cousin of this engine: to be set so that the cam reads 0 degrees at rest.
+	engineConfiguration->vvtMode[0] = VVT_TOYOTA_4_1;
+	engineConfiguration->vvtOffsets[0] = 316;
+	// Until the cam is recognized, ignition stays in wasted spark: the engine runs anyway.
 	engineConfiguration->isPhaseSyncRequiredForIgnition = false;
 
 	engineConfiguration->injectionMode = IM_SEQUENTIAL;
@@ -81,8 +91,8 @@ static void setEngine() {
 
 static void setPins() {
 #ifdef HW_HELLEN_SUPER_UAEFI
-	engineConfiguration->triggerInputPins[0] = Gpio::MM100_IN_D1; // crank, Hall sensor
-	engineConfiguration->camInputs[0] = Gpio::MM100_IN_D2; // cam, Hall sensor
+	engineConfiguration->triggerInputPins[0] = Gpio::MM100_UART8_TX; // crank, original coil sensor
+	engineConfiguration->camInputs[0] = Gpio::MM100_UART8_RX; // intake cam, original coil sensor
 	engineConfiguration->camInputs[1] = Gpio::Unassigned;
 	engineConfiguration->clutchDownPin = Gpio::MM100_IN_D3; // contact to ground when pressed
 	engineConfiguration->clutchDownPinMode = PI_INVERTED_PULLUP;
@@ -112,6 +122,12 @@ static void setPins() {
 
 	// The PDM drives the fans. fuelPumpPin keeps the default of the board: it is the backup wire to the PDM.
 	engineConfiguration->fanPin = Gpio::Unassigned;
+
+	// The two oil valves of the head
+	engineConfiguration->vvtPins[0] = Gpio::MM100_IGN8; // cam timing, to ground, pulsed
+	engineConfiguration->vvtPins[1] = Gpio::Unassigned; // the exhaust cam is fixed
+	engineConfiguration->vvlRelayPin = Gpio::MM100_LED2_GREEN; // cam lift, 12 V, on or off
+	engineConfiguration->vvlRelayPinMode = OM_DEFAULT;
 #endif // HW_HELLEN_SUPER_UAEFI
 
 	engineConfiguration->etbFunctions[0] = DC_Throttle1;
@@ -140,6 +156,7 @@ static void setSensors() {
 	setCustomMap(10, 0.400f, 115, 4.644f);
 
 	// Bosch NTC M12, 0 280 130 026: 9397 ohm at -10 C, 2500 at 20, 323 at 80. The bias resistor is the board's.
+	// The original Toyota sensor follows the same curve: 2320 to 2590 ohm at 20 C, 310 to 326 at 80.
 	auto& clt = engineConfiguration->clt.config;
 	clt.tempC_1 = -10;
 	clt.resistance_1 = 9397;
@@ -303,7 +320,8 @@ static void setFuel() {
 static void setIgnition() {
 	// Gasoline values: ethanol only allows more, and the ECU loses that part when the flex sensor fails.
 	// Full throttle row, then up to 12 degrees more where the cylinders are poorly filled. Estimated, cautious.
-	static constexpr float fullThrottle[16] = {8, 10, 12, 14, 16, 18, 19, 19, 19, 20, 21, 21, 22, 23, 24, 24};
+	// Lower than on an engine with less compression, and flat where the high lift fills the cylinders better.
+	static constexpr float fullThrottle[16] = {6, 8, 10, 12, 14, 15, 16, 16, 16, 17, 18, 18, 18, 18, 20, 21};
 	copyArray(config->ignitionLoadBins, throttleBins);
 	copyArray(config->ignitionRpmBins, rpmBins);
 	for (size_t load = 0; load < efi::size(throttleBins); load++) {
@@ -313,13 +331,42 @@ static void setIgnition() {
 		}
 	}
 
-	// VAG coils with a built-in driver. Published for other part numbers of the family: check the current of these.
-	setArrayValues(config->sparkDwellValues, 2.4f);
+	// Original coils with a built-in driver. They are full after 2.4 ms at 14 V according to a tuner who measured the
+	// same family, who runs them at 2.1: https://forums.linkecu.com/topic/9515-dwell-times-denso-099700-2550/
+	// Check the current on these.
+	setArrayValues(config->sparkDwellValues, 2.1f);
 	engineConfiguration->ignitionDwellForCrankingMs = 4;
 
 	engineConfiguration->useSeparateAdvanceForIdle = true;
 	setArrayValues(config->idleAdvance, 12);
 	engineConfiguration->useIdleTimingPidControl = true;
+}
+
+static void setCamControl() {
+	// Timing of the intake cam, 0 to 43 crank degrees of advance. The targets start at 0, cam at rest: the filling table
+	// must be right without it before the dyno looks for the best advance.
+	setTable(config->vvtTable1, 0);
+	// Original conditions: warm engine, and 30 s for the oil to reach the valve
+	engineConfiguration->vvtControlMinClt = 60;
+	engineConfiguration->vvtActivationDelayMs = 30000;
+	engineConfiguration->vvtControlMinRpm = 1000;
+
+	// High lift. The mechanism needs warm oil under pressure: without it a pin can engage half way.
+	auto& lift = engineConfiguration->vvlController;
+	engineConfiguration->vvlControlEnabled = true;
+	lift.activationRpm = liftRpm;
+	lift.activationRpmWindow = liftRpmWindow;
+	lift.minimumClt = 65;
+	lift.minimumOilPressure = 250;
+	// Stays on up to the rev limiter: coming back to the small lift at full speed would be a jolt for nothing
+	lift.deactivationRpm = 9000;
+	lift.deactivationRpmWindow = 100;
+	lift.minimumTps = 0;
+	lift.maximumMap = 0;
+	lift.maximumAfr = 0;
+	// The filling table already holds the extra air
+	lift.fuelAdderPercent = 0;
+	lift.ignitionRetard = 0;
 }
 
 static void setIdle() {
@@ -344,18 +391,18 @@ static void setIdle() {
 }
 
 static void setLimits() {
-	// Speed that the original valve train is given for, https://manualmachine.com/rover/k18vvc/20451934-workbook
-	// Raise it only with springs, bolts and an oil sump made for more.
-	engineConfiguration->rpmHardLimit = 7300;
+	// Lotus allows 8000 rpm continuously and 8500 for a moment. The oil pump and the lift bolts of the early engines
+	// break first: raise it only with a stronger pump, the later bolts and a baffled oil sump.
+	engineConfiguration->rpmHardLimit = 8000;
 	engineConfiguration->rpmHardLimitHyst = 100;
-	// Cold oil, then hot coolant
-	static constexpr int16_t limitTemperature[CLT_LIMITER_CURVE_SIZE] = {10, 70, 108, 115};
-	static constexpr uint16_t limitRpm[CLT_LIMITER_CURVE_SIZE] = {4500, 7300, 7300, 4000};
+	// Cold oil, below the high lift, then hot coolant
+	static constexpr int16_t limitTemperature[CLT_LIMITER_CURVE_SIZE] = {60, 70, 108, 115};
+	static constexpr uint16_t limitRpm[CLT_LIMITER_CURVE_SIZE] = {5500, 8000, 8000, 4000};
 	engineConfiguration->useCltBasedRpmLimit = true;
 	copyArray(config->cltRevLimitRpmBins, limitTemperature);
 	copyArray(config->cltRevLimitRpm, limitRpm);
 	// The throttle closes first, the cut is the last resort
-	engineConfiguration->etbRevLimitStart = 7050;
+	engineConfiguration->etbRevLimitStart = 7750;
 	engineConfiguration->etbRevLimitRange = 250;
 	engineConfiguration->limpRpmLimit = 4500;
 
@@ -375,11 +422,10 @@ static void setLimits() {
 	setLinearCurve(config->lambdaMaxDeviationRpmBins, 3000, 7500, 1);
 	setTable(config->lambdaMaxDeviationTable, 0.08f);
 
-	// Rover gives 375 kPa at 2500 rpm hot, 100 kPa at idle and a relief valve at 410 kPa:
-	// https://workshop-manuals.com/landrover/freelander-b/general_data/engine_k1.8_petrol/page_78/
+	// Toyota gives 39 kPa at idle for this engine, hot, and 294 at 3000 rpm for its cousin the 1ZZ-FE. Below that, with margin.
 	static constexpr uint16_t oilRpm[8] = {1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000};
-	static constexpr float oilPressure[8] = {50, 120, 200, 250, 280, 280, 280, 280};
-	engineConfiguration->minOilPressureAfterStart = 50;
+	static constexpr float oilPressure[8] = {30, 100, 200, 250, 280, 280, 280, 280};
+	engineConfiguration->minOilPressureAfterStart = 30;
 	engineConfiguration->enableOilPressureProtect = true;
 	engineConfiguration->minimumOilPressureTimeout = 0.5f;
 	copyArray(config->minimumOilPressureBins, oilRpm);
@@ -396,16 +442,16 @@ static void setLimits() {
 static void setScriptData() {
 	// Share of the maximum torque, for the traction control of the ABS module. Estimated from the filling.
 	static constexpr int16_t torqueThrottle[SCRIPT_TABLE_8] = {0, 5, 10, 16, 25, 40, 65, 100};
-	static constexpr int16_t torqueRpm[SCRIPT_TABLE_8] = {800, 2000, 3000, 4000, 5000, 6000, 7000, 8000};
+	static constexpr int16_t torqueRpm[SCRIPT_TABLE_8] = {800, 2000, 3500, 5000, 6000, 6600, 7300, 8000};
 	static constexpr float torque[SCRIPT_TABLE_8][SCRIPT_TABLE_8] = {
-		{20, 3, 0, 0, 0, 0, 0, 0},
-		{44, 30, 21, 12, 3, 0, 0, 0},
-		{59, 40, 34, 30, 24, 17, 7, 0},
-		{68, 53, 43, 39, 34, 30, 23, 13},
-		{70, 67, 58, 55, 48, 44, 34, 24},
-		{70, 72, 72, 78, 72, 70, 57, 44},
-		{71, 74, 75, 86, 88, 96, 84, 70},
-		{71, 74, 75, 87, 90, 100, 92, 80},
+		{19, 3, 0, 0, 0, 0, 0, 0},
+		{40, 32, 18, 5, 0, 0, 0, 0},
+		{52, 43, 34, 24, 16, 13, 5, 0},
+		{58, 57, 43, 34, 28, 27, 24, 16},
+		{60, 71, 59, 50, 42, 40, 36, 27},
+		{60, 76, 77, 75, 67, 67, 60, 49},
+		{61, 77, 82, 87, 88, 95, 91, 79},
+		{61, 78, 83, 89, 91, 100, 100, 90},
 	};
 	strcpy(config->scriptTableName[0], "TorquePct");
 	copyArray(config->scriptTable1LoadBins, torqueThrottle);
@@ -417,9 +463,9 @@ static void setScriptData() {
 	static constexpr float fan2Duty[SCRIPT_CURVE_8] = {0, 0, 0, 0, 50, 100, 100, 100};
 	static constexpr float waterPumpBins[SCRIPT_CURVE_8] = {0, 40, 60, 75, 85, 92, 98, 110};
 	static constexpr float waterPumpDuty[SCRIPT_CURVE_8] = {20, 20, 30, 45, 65, 85, 100, 100};
-	// PG1 five-speed, by gear
+	// C64 six-speed, by gear, final drive 4.529: https://wiki.seloc.org/a/Toyota_Gearboxes
 	static constexpr float gears[SCRIPT_CURVE_8] = {1, 2, 3, 4, 5, 6, 7, 8};
-	static constexpr float ratios[SCRIPT_CURVE_8] = {3.17f, 1.84f, 1.31f, 1.03f, 0.77f, 0.77f, 0.77f, 0.77f};
+	static constexpr float ratios[SCRIPT_CURVE_8] = {3.166f, 2.05f, 1.481f, 1.166f, 0.916f, 0.815f, 0.815f, 0.815f};
 	strcpy(config->scriptCurveName[2], "FanDuty");
 	copyArray(config->scriptCurve3Bins, fanBins);
 	copyArray(config->scriptCurve3, fanDuty);
@@ -437,13 +483,13 @@ static void setScriptData() {
 		const char* name;
 		float value;
 	} settings[SCRIPT_SETTING_COUNT] = {
-		{"LeverSelLow", 33},
-		{"LeverSelHigh", 67},
+		{"LeverSelRev", 25},
+		{"LeverSelLow", 50},
+		{"LeverSelHigh", 75},
 		{"LeverEngFwd", 70},
 		{"LeverEngBack", 30},
 		{"BlipGain", 1},
 		{"BlipMax", 30},
-		{"BlipTicks", 50},
 		{"ShiftCutPedal", 80},
 	};
 	for (size_t i = 0; i < efi::size(settings); i++) {
@@ -469,7 +515,7 @@ static void setShiftCut() {
 	setTable(config->torqueReductionTimeTable, 500);
 }
 
-void setExigeK18() {
+void setExige2zz() {
 	setEngine();
 	setPins();
 	setSensors();
@@ -478,6 +524,7 @@ void setExigeK18() {
 	setInjectors();
 	setFuelPump();
 	setIgnition();
+	setCamControl();
 	setIdle();
 	setLimits();
 	setShiftCut();

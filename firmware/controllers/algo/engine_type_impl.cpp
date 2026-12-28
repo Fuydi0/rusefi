@@ -8,7 +8,7 @@
 #include "dodge_neon.h"
 #include "dodge_ram.h"
 
-#include "exige_k18.h"
+#include "exige_2zz.h"
 
 #include "ford_aspire.h"
 #include "ford_1995_inline_6.h"
@@ -159,8 +159,8 @@ void applyEngineType(engine_type_e engineType) {
 		break;
 #endif
 #if defined(HW_HELLEN_SUPER_UAEFI) || EFI_SIMULATOR || EFI_UNIT_TEST
-	case engine_type_e::EXIGE_K18:
-		setExigeK18();
+	case engine_type_e::EXIGE_2ZZ:
+		setExige2zz();
 		break;
 #endif
 	case engine_type_e::HONDA_OBD1:

@@ -22,7 +22,7 @@ LUA = os.environ.get("LUA", "lua5.4")
 
 # pcall, pairs et ipairs n'existent pas dans rusEFI : on les retire ici aussi
 MOCKS = r"""
-sensors = { RPM = 0, AcceleratorPedal = 0, TPS1 = 0, AuxLinear1 = 50, AuxLinear2 = 50, CLT = 80 }
+sensors = { RPM = 0, AcceleratorPedal = 0, TPS1 = 0, AuxLinear1 = 65, AuxLinear2 = 50, CLT = 80 }
 outputs = { etb1targetWithIdlePosition = 3 }
 outputReads = 0
 clutch = false
@@ -105,9 +105,9 @@ class Passage(unittest.TestCase):
     """Coup de gaz au rétrogradage et coupure au passage montant, levier lu à chaque pas."""
 
     def retrograde(self, contacteur=True, embrayage=100, pas=1):
-        """3 -> 2 au freinage, 5 000 puis 4 000 tr/min ; embrayage = None : 0x301 muet."""
+        """3 -> 2 au freinage, 5 000 puis 3 500 tr/min ; embrayage = None : 0x301 muet."""
         v = Voiture().lua("clutch = %s; sensors.RPM = 5000" % str(contacteur).lower())
-        for sel, eng, rpm in ((50, 90, 5000), (50, 50, 5000)) + ((10, 10, 4000),) * pas:
+        for sel, eng, rpm in ((65, 90, 5000), (65, 50, 5000)) + ((35, 10, 3500),) * pas:
             v.lua("sensors.AuxLinear1, sensors.AuxLinear2, sensors.RPM = %d, %d, %d" % (sel, eng, rpm))
             if embrayage is not None:
                 v.trame(0x301, ClutchPosition=embrayage)
@@ -125,7 +125,7 @@ class Passage(unittest.TestCase):
 
     def test_coupure_bornee_a_une_demi_seconde(self):
         v = Voiture().lua("clutch = false; sensors.RPM = 6000; sensors.AcceleratorPedal = 90")
-        v.lua("sensors.AuxLinear1, sensors.AuxLinear2 = 10, 10").tourne(1)
+        v.lua("sensors.AuxLinear1, sensors.AuxLinear2 = 35, 10").tourne(1)
         v.lua("sensors.AuxLinear2 = 50").tourne(50)
         self.assertEqual(v.lire("shiftCut"), ["true"])
         self.assertEqual(v.tourne(1).lire("shiftCut"), ["false"])

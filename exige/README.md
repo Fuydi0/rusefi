@@ -1,6 +1,6 @@
 # Projet Exige S1
 
-Ce dossier regroupe ce qui est propre à la Lotus Exige S1 à moteur K-Series :
+Ce dossier regroupe ce qui est propre à la Lotus Exige S1 à moteur Toyota 2ZZ-GE :
 scripts Lua de l'ECU (super-uaEFI) et mode d'emploi du réglage de départ.
 
 - `lua/ecu_can_rx.lua` : réception des messages CAN des autres boîtiers
@@ -45,10 +45,10 @@ firmware lui-même, avec les limites du réglage de départ.
 
 ## Réglage de départ de l'ECU
 
-`firmware/config/engines/exige_k18.cpp` contient tout le réglage de départ. Il sert au premier
+`firmware/config/engines/exige_2zz.cpp` contient tout le réglage de départ. Il sert au premier
 démarrage et aux premiers passages au banc : ce n'est pas un réglage fini.
 
-**Le charger** : dans TunerStudio, menu Controller, « Base Tunes », bouton « Exige K18 » ;
+**Le charger** : dans TunerStudio, menu Controller, « Base Tunes », bouton « Exige 2ZZ » ;
 se reconnecter, puis coller le script Lua (la mise bout à bout décrite plus bas), enregistrer et redémarrer l'ECU.
 Charger ce réglage efface celui qui est dans l'ECU, étalonnages compris.
 
@@ -59,13 +59,15 @@ D'où viennent les valeurs :
 
 | Partie | Origine |
 |---|---|
-| Remplissage, pleine ouverture, 3 500 à 8 000 tr/min | Simulation du moteur (10 points) |
-| Remplissage, tout le reste | Estimé par un calcul, à 3 % près au-dessus de 65 % de papillon, 10 % au-dessus de 30 %, 35 % fermé |
+| Remplissage, pleine ouverture | Courbe de couple publiée par Toyota pour le moteur d'origine (document SAE 2000-01-0671), plus 8 % au plus à haut régime pour les quatre papillons : ce gain est estimé |
+| Remplissage, tout le reste | Estimé par un calcul à partir de la pleine ouverture, moins sûr papillons presque fermés |
+| Calage de l'arbre d'admission | Aucun au départ : l'arbre reste au repos, la table des cibles se remplit au banc |
+| Passage sur la grande came | 6 200 tr/min en montant, 6 000 en descendant, comme Lotus ; eau à 65 °C et huile à 250 kPa au moins |
 | Débit et temps morts des 8 injecteurs | Mesurés |
-| Avance | Prudente, celle de l'essence ; à monter au banc |
+| Avance | Prudente, celle de l'essence, 2 à 4° sous l'ancien réglage car le moteur comprime plus ; à monter au banc |
 | Richesse | 0,95 à faible charge, 0,85 à pleine charge |
-| Régime maximal | 7 300 tr/min, celui de la distribution d'origine ; ne monter qu'avec des ressorts, des bielles et un carter prévus pour |
-| Pression d'huile minimale | Valeurs du manuel, avec de la marge |
+| Régime maximal | 8 000 tr/min, la limite permanente de Lotus ; 5 500 tant que l'eau est sous 60 °C. Plus haut, la pompe à huile casse la première |
+| Pression d'huile minimale | Valeurs du manuel (39 kPa au ralenti, 294 à 3 000 tr/min pour le 1ZZ, de la même famille), avec de la marge |
 | Ralenti, départ à froid, enrichissements | Estimés |
 
 ### Contrôles avant le premier démarrage, dans l'ordre
@@ -75,11 +77,14 @@ D'où viennent les valeurs :
    la pression collecteur doit lire la pression du jour, les températures celle du garage.
 3. **Sorties une par une**, au menu « Bench Test » : chaque bobine et chaque injecteur sur le bon cylindre,
    **les deux rangées**, l'ordre d'allumage étant 1-3-4-2.
-4. **Cible du vilebrequin** : au démarreur, sans injection, l'ECU doit afficher un régime stable. Si elle voit des dents
-   sans jamais se synchroniser, le volant est l'autre modèle : choisir `TT_ROVER_K`, rien d'autre à changer
-   (`docs/triggers/rover-k-series.md`).
+4. **Cible du vilebrequin** (36 dents moins 2) : au démarreur, sans injection, l'ECU doit afficher un régime stable. Le
+   capteur est une bobine à deux fils : s'il est branché à l'envers, le régime saute ou l'avance dérive avec le régime ;
+   inverser alors ses deux fils.
 5. **Avance à la lampe** : avance bloquée à 10° (« Timing Mode » fixe, « Fixed Timing » à 10), au démarreur ; corriger
-   `globalTriggerAngleOffset` jusqu'à lire 10° sur la poulie, puis revenir à « Timing Mode » dynamique.
+   `globalTriggerAngleOffset` (225 au départ) jusqu'à lire 10° sur la poulie, puis revenir à « Timing Mode » dynamique.
+   Ensuite, régler `vvtOffsets1` (316 au départ) pour lire un calage de 0° au ralenti, arbre au repos. Le moteur peut
+   se tromper d'un tour complet : s'il démarre en étincelle perdue puis cale dès que la came est reconnue, ajouter ou
+   retirer 360.
 6. **Pression d'essence** : 4 bar, pompe commandée par le PDM. Mesurer la commande qu'elle demande et la
    reporter dans la table de base de la pompe (60 % partout au départ).
 7. Rallumer l'injection et démarrer.
@@ -90,15 +95,33 @@ Tant que le module châssis n'est pas branché, le moteur reste limité à 30 % 
 
 - **Capteur de cliquetis** : bruit de fond par régime (`knockBaseNoise`) et niveau minimal d'un capteur vivant
   (`knockSensorMinLevel`). Avant ces mesures, la surveillance du capteur est sans effet.
-- **Came** : le dessin de sa cible n'est pas connu. Tant qu'elle n'est pas reconnue, l'allumage reste en étincelle perdue
-  et le moteur tourne quand même.
-- **Bobines** : courant réel au temps de charge de 2,4 ms.
+- **Bobines** : courant réel au temps de charge de 2,1 ms.
+- **Calage de l'arbre d'admission** : remplir la table des cibles au banc, 43° de vilebrequin au plus, après la table de
+  remplissage arbre au repos. Une cible qui change oblige à refaire le remplissage à cet endroit.
+- **Grande came** : au banc, le régime de passage idéal est celui où les deux courbes de couple se croisent. Le contacteur
+  de pression du circuit de levée se câble sur l'entrée 17A mais l'ECU ne le lit pas encore : si la vanne reste
+  fermée au-dessus de 6 200 tr/min, le moteur est seulement trop riche et sans puissance.
 - **Contact de frein** (borne 16A) : pas affecté, l'entrée n'a pas de résistance de rappel et aucune fonction de l'ECU
   ne l'utilise aujourd'hui.
 - **Corrections par la sonde** : coupées, pour que les erreurs de la table restent visibles.
 
-Testé par `unit_tests/tests/test_exige_k18.cpp` : masse d'air et d'essence comparées à la simulation, marge des
-deux rangées d'injecteurs sur toute la plage, limites, noms attendus par les scripts.
+Testé par `unit_tests/tests/test_exige_2zz.cpp` : masse d'air et d'essence comparées au couple publié, marge des
+deux rangées d'injecteurs sur toute la plage, passage sur la grande came, limites, noms attendus par les scripts.
+
+## Ce que le 2ZZ-GE ajoute à la carte
+
+| Pièce du moteur | Borne de la super-uaEFI | Remarque |
+|---|---|---|
+| Capteur de vilebrequin, bobine à 2 fils | 11D (+) et 10D (−) | Fils torsadés blindés |
+| Capteur d'arbre à cames, bobine à 2 fils | 13D (+) et 12D (−) | Fils torsadés blindés |
+| Électrovanne de calage, 6,9 à 7,9 Ω | 29C, commandée à la masse et hachée | 12 V du PDM, sortie 7. Diode de roue libre à prévoir aux bornes de la vanne |
+| Électrovanne de levée | 20D, commandée en 12 V | L'autre borne à la masse |
+| Contacteur de pression du circuit de levée | 17A | Câblé, pas encore lu |
+| 4 bobines d'origine à 4 fils | Sorties d'allumage, sortie 2 du PDM | Le fil de retour IGF reste isolé |
+
+Les entrées Hall 1 et Hall 2 (8A et 17A), prises par les capteurs du moteur précédent, se libèrent.
+
+La grille du levier est celle de la boîte Toyota C64 : 6 vitesses, marche arrière à gauche vers l'avant.
 
 ## Où sont les réglages de chaque boîtier
 
@@ -111,7 +134,7 @@ fichier dans git ──compiler ou charger──► boîtier ──réglé au ba
 
 | Boîtier | Fichier | Ce qu'il contient |
 |---|---|---|
-| ECU | `firmware/config/engines/exige_k18.cpp`, et la table `watches` de `lua/ecu_protect.lua` | Tout le réglage moteur ; limites surveillées par le script |
+| ECU | `firmware/config/engines/exige_2zz.cpp`, et la table `watches` de `lua/ecu_protect.lua` | Tout le réglage moteur ; limites surveillées par le script |
 | PDM | exige-pdm, `firmware/boards/exige_pdm/reglages.h` | Limites de courant, délais, replis |
 | Module châssis | exige-carte-can, `firmware/module-chassis/reglages.h` | Seuils du surveillant des papillons, pneus, liaison ABS, étalonnages de départ |
 | Module d'entrées moteur | exige-carte-can, `firmware/module-entrees/reglages.h` | Capteurs montés ou non, échelles |

@@ -21,7 +21,7 @@ static std::string readExigeFile(const char* name) {
 
 // Stand-ins for firmware hooks that unit tests do not provide, with values the checks control
 static const char* shiftStubs = R"(
-sensors = { AuxLinear1 = 50, AuxLinear2 = 90, RPM = 5000, AcceleratorPedal = 0 }
+sensors = { AuxLinear1 = 65, AuxLinear2 = 90, RPM = 5000, AcceleratorPedal = 0 }
 function getSensor(name)
 	return sensors[name]
 end
@@ -95,80 +95,90 @@ end
 
 -- Rev-matched 3 -> 2 downshift started at 5000 rpm, engine now at 4000 rpm
 local function downshift()
-	setLever(50, 90) sensors.RPM = 5000 step()
-	setLever(50, 50) step()
-	setLever(10, 10) sensors.RPM = 4000 step()
+	setLever(65, 90) sensors.RPM = 5000 step()
+	setLever(65, 50) step()
+	setLever(35, 10) sensors.RPM = 4000 step()
 end
 
 function testFunc()
 	-- Gate decoding
-	setLever(10, 90) if decodeLever() ~= 1 then return 1 end
-	setLever(10, 10) if decodeLever() ~= 2 then return 2 end
-	setLever(50, 90) if decodeLever() ~= 3 then return 3 end
-	setLever(50, 10) if decodeLever() ~= 4 then return 4 end
-	setLever(90, 90) if decodeLever() ~= 5 then return 5 end
-	setLever(90, 10) if decodeLever() ~= -1 then return 6 end
-	setLever(50, 50) if decodeLever() ~= 0 then return 7 end
+	setLever(35, 90) if decodeLever() ~= 1 then return 1 end
+	setLever(35, 10) if decodeLever() ~= 2 then return 2 end
+	setLever(65, 90) if decodeLever() ~= 3 then return 3 end
+	setLever(65, 10) if decodeLever() ~= 4 then return 4 end
+	setLever(95, 90) if decodeLever() ~= 5 then return 5 end
+	setLever(95, 10) if decodeLever() ~= 6 then return 6 end
+	setLever(65, 50) if decodeLever() ~= 0 then return 7 end
+	-- Reverse, fully to the left and forward. Nothing behind it.
+	setLever(5, 90) if decodeLever() ~= -1 then return 8 end
+	setLever(5, 10) if decodeLever() ~= 0 then return 9 end
 
 	-- Downshift 3 -> 2 at 5000 rpm, clutch down, braking (pedal released)
-	setLever(50, 90) sensors.RPM = 5000 step()
-	setLever(50, 50) step()
+	setLever(65, 90) sensors.RPM = 5000 step()
+	setLever(65, 50) step()
 	if torqueReduction then return 10 end
-	setLever(10, 50) step()
-	setLever(10, 10) sensors.RPM = 4000 step()
-	-- Target 5000 * 1.84 / 1.31 = 7023 rpm: gap 3023 rpm -> 30.2 %, capped at 30 %
+	setLever(35, 50) step()
+	setLever(35, 10) sensors.RPM = 3500 step()
+	-- Target 5000 * 2.05 / 1.481 = 6921 rpm: gap 3421 rpm -> 34 %, capped at 30 %
 	if not near(etbAdd, 30) then return 11 end
-	sensors.RPM = 6900 step()
-	if not near(etbAdd, (5000 * 1.84 / 1.31 - 6900) / 100) then return 12 end
+	sensors.RPM = 6800 step()
+	if not near(etbAdd, (5000 * 2.05 / 1.481 - 6800) / 100) then return 12 end
 	sensors.RPM = 7100 step()
 	if etbAdd ~= 0 then return 13 end
 
 	-- Clutch released during the blip ends it
-	setLever(50, 90) sensors.RPM = 5000 step()
-	setLever(50, 50) step()
-	setLever(10, 10) sensors.RPM = 4000 step()
+	setLever(65, 90) sensors.RPM = 5000 step()
+	setLever(65, 50) step()
+	setLever(35, 10) sensors.RPM = 4000 step()
 	if etbAdd <= 0 then return 14 end
 	setClutch(false) step()
 	if etbAdd ~= 0 then return 15 end
 
 	-- Driver blipping himself: no automatic blip
 	setClutch(true)
-	setLever(50, 90) sensors.RPM = 5000 step()
-	setLever(50, 50) sensors.AcceleratorPedal = 40 step()
-	setLever(10, 10) sensors.RPM = 4000 step()
+	setLever(65, 90) sensors.RPM = 5000 step()
+	setLever(65, 50) sensors.AcceleratorPedal = 40 step()
+	setLever(35, 10) sensors.RPM = 4000 step()
 	if etbAdd ~= 0 then return 16 end
 	sensors.AcceleratorPedal = 0
 
-	-- Blip stops after BlipTicks (50) even if the target is never reached
-	setLever(50, 90) sensors.RPM = 5000 step()
-	setLever(50, 50) step()
-	setLever(10, 10) sensors.RPM = 4000
+	-- Blip stops after half a second even if the target is never reached
+	setLever(65, 90) sensors.RPM = 5000 step()
+	setLever(65, 50) step()
+	setLever(35, 10) sensors.RPM = 4000
 	for i = 1, 50 do
 		step()
 	end
 	if etbAdd ~= 0 then return 17 end
 
+	-- 6 -> 5: the script knows the sixth gear. Target 5000 * 0.916 / 0.815 = 5620 rpm
+	setLever(95, 10) sensors.RPM = 5000 step()
+	setLever(95, 50) step()
+	setLever(95, 90) step()
+	if not near(etbAdd, (5000 * 0.916 / 0.815 - 5000) / 100) then return 18 end
+	setClutch(false) step()
+
 	-- Upshift 2 -> 3, clutch up, pedal floored: cut while in neutral
 	setClutch(false)
 	sensors.AcceleratorPedal = 90
-	setLever(10, 10) step()
-	setLever(10, 50) step()
+	setLever(35, 10) step()
+	setLever(35, 50) step()
 	if not torqueReduction then return 20 end
-	setLever(50, 50) step()
+	setLever(65, 50) step()
 	if not torqueReduction then return 21 end
-	setLever(50, 90) step()
+	setLever(65, 90) step()
 	if torqueReduction then return 22 end
 	if etbAdd ~= 0 then return 23 end
 
 	-- Lever sensor lost: cut released
-	setLever(50, 50) step()
+	setLever(65, 50) step()
 	if not torqueReduction then return 24 end
 	sensors.AuxLinear1 = nil step()
 	if torqueReduction then return 25 end
 
 	-- Neutral for longer than half a second: the engine comes back
-	setLever(50, 90) step()
-	setLever(50, 50)
+	setLever(65, 90) step()
+	setLever(65, 50)
 	for i = 1, 50 do
 		step()
 		if not torqueReduction then return 26 end
@@ -180,14 +190,14 @@ function testFunc()
 		step()
 		if torqueReduction then return 28 end
 	end
-	setLever(50, 90) step()
-	setLever(50, 50) step()
+	setLever(65, 90) step()
+	setLever(65, 50) step()
 	if not torqueReduction then return 29 end
-	setLever(50, 90) step()
+	setLever(65, 90) step()
 
 	-- Accelerator pedal lost: neither cut nor blip
 	sensors.AcceleratorPedal = nil
-	setLever(50, 50) step()
+	setLever(65, 50) step()
 	if torqueReduction then return 30 end
 	setClutch(true)
 	downshift()

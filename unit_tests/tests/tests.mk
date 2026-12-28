@@ -160,7 +160,7 @@ TESTS_SRC_CPP = \
 	tests/lua/test_lua_vin.cpp \
 	tests/lua/test_lua_debounce.cpp \
 	tests/test_change_engine_type.cpp \
-	tests/test_exige_k18.cpp \
+	tests/test_exige_2zz.cpp \
 	tests/test_wideband_update.cpp \
 	tests/test_basic_configuration.cpp \
 	tests/test_big_buffer.cpp \
@@ -293,6 +293,7 @@ TESTS_SRC_CPP = \
 	tests/controllers/modules/vvl_controller/vvl_controller_tps_condition.cpp \
 	tests/controllers/modules/vvl_controller/vvl_controller_map_condition.cpp \
 	tests/controllers/modules/vvl_controller/vvl_controller_afr_condition.cpp \
+	tests/controllers/modules/vvl_controller/vvl_controller_oil_pressure_condition.cpp \
 	tests/controllers/modules/test_configuration_wizard.cpp \
 	tests/controllers/can/dash/test_can_bmw_e46.cpp \
 	tests/controllers/algo/rotational_idle/test_rotational_idle.cpp \

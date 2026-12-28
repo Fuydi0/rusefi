@@ -1,7 +1,7 @@
 /**
- * @file test_exige_k18.cpp
+ * @file test_exige_2zz.cpp
  *
- * Base tune of the Exige project (firmware/config/engines/exige_k18.cpp): checks what it does to the engine rather
+ * Base tune of the Exige project (firmware/config/engines/exige_2zz.cpp): checks what it does to the engine rather
  * than the values it holds.
  */
 
@@ -28,7 +28,7 @@ public:
 	}
 };
 
-class ExigeK18 : public testing::Test {
+class Exige2zz : public testing::Test {
 protected:
 	void SetUp() override {
 		// the test helper puts simulated air in its place
@@ -56,17 +56,18 @@ protected:
 		engine->periodicFastCallback();
 	}
 
-	EngineTestHelper eth{engine_type_e::EXIGE_K18};
+	EngineTestHelper eth{engine_type_e::EXIGE_2ZZ};
 };
 
 } // namespace
 
-TEST_F(ExigeK18, Identity) {
-	resetConfigurationExt(engine_type_e::EXIGE_K18);
+TEST_F(Exige2zz, Identity) {
+	resetConfigurationExt(engine_type_e::EXIGE_2ZZ);
 	EXPECT_EQ(engine_load_mode_e::LM_ALPHA_N, engineConfiguration->fuelAlgorithm);
-	EXPECT_EQ(engine_type_e::EXIGE_K18, engineConfiguration->engineType);
+	EXPECT_EQ(engine_type_e::EXIGE_2ZZ, engineConfiguration->engineType);
 	EXPECT_STREQ("Exige S1", engineConfiguration->vehicleName);
-	EXPECT_EQ(trigger_type_e::TT_ROVER_K_4_11_5_12, engineConfiguration->trigger.type);
+	EXPECT_EQ(trigger_type_e::TT_TOOTHED_WHEEL_36_2, engineConfiguration->trigger.type);
+	EXPECT_EQ(VVT_TOYOTA_4_1, engineConfiguration->vvtMode[0]);
 	EXPECT_EQ(FO_1_3_4_2, engineConfiguration->firingOrder);
 	EXPECT_EQ(4u, engineConfiguration->cylindersCount);
 	// spark first, fuel only once the timing is checked
@@ -74,29 +75,35 @@ TEST_F(ExigeK18, Identity) {
 	EXPECT_FALSE(engineConfiguration->isInjectionEnabled);
 }
 
-// Air per cylinder and per cycle given by the engine simulation of the project at full throttle
-TEST_F(ExigeK18, FullThrottleAirAndFuelMatchTheSimulation) {
+// The torque curve published by Toyota for the original engine, turned into air: the individual throttles may only add
+// to it, up to 8 % at high speed. The factor (air per unit of torque) comes from the engine simulation of the project,
+// where it stays constant within 2 % over the whole range. Friction: usual formula for a four-cylinder of this size.
+TEST_F(Exige2zz, FullThrottleAirAndFuelMatchThePublishedTorque) {
 	static constexpr struct {
 		float rpm;
-		float airMg;
-	} simulated[] = {
-		{3500, 452.2f}, {4000, 538.9f}, {4500, 585.5f}, {5000, 554.4f}, {5500, 591.1f},
-		{6000, 644.8f}, {6500, 634.6f}, {7000, 620.3f}, {7500, 619.9f}, {8000, 600.4f},
+		float torqueNm;
+	} published[] = {
+		{2000, 148.6f}, {3200, 150.7f}, {4000, 167.9f}, {4800, 166.4f}, {5600, 155.7f}, {6800, 180}, {7600, 170.7f},
 	};
 
-	for (const auto& point : simulated) {
+	for (const auto& point : published) {
 		SCOPED_TRACE(point.rpm);
 		run(point.rpm, 100);
-		EXPECT_NEAR(point.airMg, 1000 * engine->fuelComputer.sdAirMassInOneCylinder, 0.005f * point.airMg);
+		const float krpm = point.rpm / 1000;
+		const float frictionNm = (0.97f + 0.15f * krpm + 0.05f * krpm * krpm) * 14.3f;
+		const float originalMg = 2.434f * (point.torqueNm + frictionNm);
+		const float airMg = 1000 * engine->fuelComputer.sdAirMassInOneCylinder;
+		EXPECT_GT(airMg, 0.99f * originalMg);
+		EXPECT_LT(airMg, 1.09f * originalMg);
 
 		// target lambda 0.85 at full throttle
-		const float fuelMg = point.airMg / (E85_STOICH * 0.85f);
+		const float fuelMg = airMg / (E85_STOICH * 0.85f);
 		EXPECT_NEAR(fuelMg, 1000 * engine->engineState.injectionMass[0], 0.015f * fuelMg);
 	}
 }
 
 // A scoop that raises the airbox pressure, hot air: the air mass has to follow
-TEST_F(ExigeK18, AirFollowsAirboxPressureAndTemperature) {
+TEST_F(Exige2zz, AirFollowsAirboxPressureAndTemperature) {
 	run(6000, 100);
 	const float reference = engine->fuelComputer.sdAirMassInOneCylinder;
 
@@ -111,7 +118,7 @@ TEST_F(ExigeK18, AirFollowsAirboxPressureAndTemperature) {
 }
 
 // Both rows of injectors keep some margin everywhere, on the most demanding fuel
-TEST_F(ExigeK18, InjectorsHaveMarginEverywhere) {
+TEST_F(Exige2zz, InjectorsHaveMarginEverywhere) {
 	float worst[2] = {};
 	for (int throttle = 0; throttle <= 100; throttle++) {
 		for (int rpm = 1000; rpm <= 8000; rpm += 250) {
@@ -142,7 +149,7 @@ TEST_F(ExigeK18, InjectorsHaveMarginEverywhere) {
 }
 
 // What both rows deliver together has to be the fuel that was asked for, with or without the upper row
-TEST_F(ExigeK18, BothRowsTogetherDeliverTheFuelAskedFor) {
+TEST_F(Exige2zz, BothRowsTogetherDeliverTheFuelAskedFor) {
 	// Points where both rows are out of the short pulses, which have their own correction
 	for (float throttle : {40.0f, 50.0f, 65.0f, 100.0f}) {
 		for (float rpm : {2000.0f, 4000.0f, 4750.0f, 5500.0f, 7000.0f}) {
@@ -159,7 +166,7 @@ TEST_F(ExigeK18, BothRowsTogetherDeliverTheFuelAskedFor) {
 	}
 }
 
-TEST_F(ExigeK18, IdleFuelFollowsManifoldPressure) {
+TEST_F(Exige2zz, IdleFuelFollowsManifoldPressure) {
 	IdlingController idler;
 	engine->engineModules.get<IdleController>().set(&idler);
 
@@ -180,7 +187,7 @@ TEST_F(ExigeK18, IdleFuelFollowsManifoldPressure) {
 	EXPECT_LT(lost, 28);
 }
 
-TEST_F(ExigeK18, TimingAndMixtureStayCautious) {
+TEST_F(Exige2zz, TimingAndMixtureStayCautious) {
 	for (int throttle = 0; throttle <= 100; throttle += 5) {
 		for (int rpm = 1000; rpm <= 8000; rpm += 250) {
 			SCOPED_TRACE(testing::Message() << throttle << " % at " << rpm << " rpm");
@@ -191,33 +198,70 @@ TEST_F(ExigeK18, TimingAndMixtureStayCautious) {
 			const float lambda = interpolate3d(
 				config->lambdaTable, config->lambdaLoadBins, throttle, config->lambdaRpmBins, rpm);
 			EXPECT_GE(advance, fullThrottleAdvance - 0.1f);
-			EXPECT_LE(advance, 36.1f);
+			EXPECT_LE(advance, 33.1f);
 			EXPECT_GE(lambda, 0.84f);
 			EXPECT_LE(lambda, 0.96f);
 			if (throttle == 100) {
-				EXPECT_LE(advance, 24.1f);
+				EXPECT_LE(advance, 21.1f);
 				EXPECT_NEAR(0.85f, lambda, EPS2D);
 			}
 		}
 	}
 }
 
-TEST_F(ExigeK18, ColdAndHotEngineAreLimited) {
+TEST_F(Exige2zz, ColdAndHotEngineAreLimited) {
 	auto limit = [] {
 		return interpolate2d(Sensor::getOrZero(SensorType::Clt), config->cltRevLimitRpmBins, config->cltRevLimitRpm);
 	};
 	EXPECT_TRUE(engineConfiguration->useCltBasedRpmLimit);
 	Sensor::setMockValue(SensorType::Clt, 10);
-	EXPECT_NEAR(4500, limit(), 1);
+	EXPECT_NEAR(5500, limit(), 1);
 	Sensor::setMockValue(SensorType::Clt, 90);
-	EXPECT_NEAR(7300, limit(), 1);
+	EXPECT_NEAR(8000, limit(), 1);
 	Sensor::setMockValue(SensorType::Clt, 115);
 	EXPECT_NEAR(4000, limit(), 1);
+	// cold engine: never fast enough to ask for the high lift
+	Sensor::setMockValue(SensorType::Clt, 60);
+	EXPECT_LT(limit(), engineConfiguration->vvlController.activationRpm);
 	// the throttle is closed by the time the cut comes
 	EXPECT_LE(engineConfiguration->etbRevLimitStart + engineConfiguration->etbRevLimitRange, engineConfiguration->rpmHardLimit);
 }
 
-TEST_F(ExigeK18, ManifoldPressureSensorCurve) {
+TEST_F(Exige2zz, HighLiftNeedsSpeedWarmOilAndPressure) {
+	auto lifted = [this](float rpm) {
+		run(rpm, 100);
+		return enginePins.vvlRelay.getLogicValue();
+	};
+	EXPECT_FALSE(lifted(6100));
+	EXPECT_TRUE(lifted(6250));
+	// no hunting around the threshold
+	EXPECT_TRUE(lifted(6050));
+	EXPECT_FALSE(lifted(5950));
+	EXPECT_FALSE(lifted(6100));
+	// kept up to the rev limiter
+	EXPECT_TRUE(lifted(8000));
+
+	Sensor::setMockValue(SensorType::Clt, 60);
+	EXPECT_FALSE(lifted(7000));
+	Sensor::setMockValue(SensorType::Clt, 90);
+	EXPECT_TRUE(lifted(7000));
+
+	Sensor::setMockValue(SensorType::OilPressure, 200);
+	EXPECT_FALSE(lifted(7000));
+	Sensor::setInvalidMockValue(SensorType::OilPressure);
+	EXPECT_FALSE(lifted(7000));
+}
+
+// The filling table is made with the cam at rest: it must stay there until the dyno has filled the target table
+TEST_F(Exige2zz, IntakeCamStaysAtRestAtFirst) {
+	for (const auto& row : config->vvtTable1) {
+		for (const auto target : row) {
+			EXPECT_EQ(0, target);
+		}
+	}
+}
+
+TEST_F(Exige2zz, ManifoldPressureSensorCurve) {
 	// Datasheet of the Bosch PSA-N: V = -0.00416 + 4.04162 * bar
 	for (float kpa : {20.0f, 50.0f, 101.3f}) {
 		const float volts = -0.00416f + 4.04162f * kpa / 100;
@@ -229,7 +273,7 @@ TEST_F(ExigeK18, ManifoldPressureSensorCurve) {
 }
 
 // The scripts look for their data by name and go on without it when it is missing: a typing mistake would stay silent
-TEST_F(ExigeK18, EveryNameUsedByTheScriptsExists) {
+TEST_F(Exige2zz, EveryNameUsedByTheScriptsExists) {
 	const auto folder = std::filesystem::path(__FILE__).parent_path() / "../../exige/lua";
 	const std::regex call("find(Setting|CurveIndex|TableIndex)\\(\"([A-Za-z0-9]+)\"");
 	// a misspelled sensor reads nil forever: the protection that needs it would never act

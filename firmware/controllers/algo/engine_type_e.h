@@ -207,8 +207,8 @@ enum class engine_type_e : uint16_t {
 	HYUNDAI_PB = 104,
   UNUSED_105 = 105,
 
-	// Rover K-Series 1.8 on individual throttles, super-uaEFI
-	EXIGE_K18 = 106,
+	// Toyota 2ZZ-GE on individual throttles, super-uaEFI
+	EXIGE_2ZZ = 106,
 
 // board_engine_types_tag
 };
