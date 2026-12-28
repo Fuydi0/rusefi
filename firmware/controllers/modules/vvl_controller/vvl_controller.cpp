@@ -15,8 +15,10 @@ void VvlController::onSlowCallback() {
         updateMapConditionSatisfied();
         updateAfrConditionSatisfied();
         updateRpmConditionSatisfied();
+        updateOilPressureConditionSatisfied();
         isVvlCondition = (
 			isVvlTpsCondition && isVvlCltCondition && isVvlMapCondition && isVvlAfrCondition && isVvlRpmCondition
+			&& isVvlOilPressureCondition
         );
     } else {
         isVvlCondition = false;
@@ -89,6 +91,9 @@ void VvlController::updateRpmConditionSatisfied() {
     const expected<float> rpmSensorReading = Sensor::get(SensorType::Rpm);
     if (rpmSensorReading.Valid) {
         const float rpm = rpmSensorReading.Value;
+        const auto& settings = engineConfiguration->vvlController;
+        const bool isRpmHighEnough = m_activationHysteresis.test<UnstrictChecker, StrictChecker>(
+                rpm, settings.activationRpm, settings.activationRpm - settings.activationRpmWindow);
         if (rpmHysteresis.checkIfLimitIsExceeded(
                 rpm,
                 engineConfiguration->vvlController.deactivationRpm,
@@ -96,9 +101,20 @@ void VvlController::updateRpmConditionSatisfied() {
         )) {
             isVvlRpmCondition = false;
         } else {
-            isVvlRpmCondition = (engineConfiguration->vvlController.activationRpm <= rpm);
+            isVvlRpmCondition = isRpmHighEnough;
         }
     } else {
+        m_activationHysteresis.test(false, true);
         isVvlRpmCondition = false;
+    }
+}
+
+void VvlController::updateOilPressureConditionSatisfied() {
+    if (engineConfiguration->vvlController.minimumOilPressure != 0) {
+        const expected<float> oilPressure = Sensor::get(SensorType::OilPressure);
+        isVvlOilPressureCondition = oilPressure.Valid
+            && (engineConfiguration->vvlController.minimumOilPressure <= oilPressure.Value);
+    } else {
+        isVvlOilPressureCondition = true;
     }
 }
