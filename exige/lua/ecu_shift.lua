@@ -6,12 +6,12 @@
 -- selection, gauche-droite) et AuxLinear2 (axe d'engagement, avant-arriere),
 -- en pourcentage de leur course.
 --
--- Grille de la boite (5 vitesses + marche arriere) :
---      1   3   5
---      |   |   |
---      +---+---+    <- point mort
---      |   |   |
---      2   4   R
+-- Grille de la boite Toyota C64 (6 vitesses, marche arriere derriere la bague a lever) :
+--      R   1   3   5
+--      |   |   |   |
+--      +---+---+---+    <- point mort
+--          |   |   |
+--          2   4   6
 --
 -- Talon-pointe : quand le pilote passe un rapport plus bas, embrayage enfonce,
 -- l'ECU ouvre les papillons pour amener le moteur au regime du nouveau rapport :
@@ -31,31 +31,30 @@
 -- engage.
 --
 -- Reglages (« script settings » du logiciel de reglage, valeurs par defaut ici) :
---   LeverSelLow, LeverSelHigh : limites des plans 1-2 / 3-4 / 5-R (%)
+--   LeverSelRev, LeverSelLow, LeverSelHigh : limites des plans R / 1-2 / 3-4 / 5-6 (%)
 --   LeverEngFwd, LeverEngBack : seuils d'engagement avant / arriere (%)
 --   BlipGain : ouverture ajoutee (%) par 100 tr/min d'ecart
 --   BlipMax : ouverture ajoutee maximum (%)
---   BlipTicks : duree maximum du coup de gaz, en pas de 10 ms (updateShift est
---     appelee 100 fois par seconde par ecu_main.lua)
 --   ShiftCutPedal : pedale minimum (%) pour la coupure au passage montant
--- Rapports de boite : courbe de script « GearRatio » (x = rapport 1 a 5).
+-- Rapports de boite : courbe de script « GearRatio » (x = rapport 1 a 6).
 
-local selLow = findSetting("LeverSelLow", 33)
-local selHigh = findSetting("LeverSelHigh", 67)
+local selRev = findSetting("LeverSelRev", 25)
+local selLow = findSetting("LeverSelLow", 50)
+local selHigh = findSetting("LeverSelHigh", 75)
 local engFwd = findSetting("LeverEngFwd", 70)
 local engBack = findSetting("LeverEngBack", 30)
 local blipGain = findSetting("BlipGain", 1)
 local blipMax = findSetting("BlipMax", 30)
-local blipMaxTicks = findSetting("BlipTicks", 50)
 local shiftCutPedal = findSetting("ShiftCutPedal", 80)
 
 local ratioCurve = findCurveIndex("GearRatio")
--- Rapports par defaut d'une boite Rover PG1, a verifier sur la boite reelle
-local defaultRatios = { 3.17, 1.84, 1.31, 1.03, 0.77 }
+-- Rapports de la boite Toyota C64
+local defaultRatios = { 3.166, 2.05, 1.481, 1.166, 0.916, 0.815 }
 
 local REVERSE = -1
 
--- Pas de findSetting libre pour ceux-ci
+-- Pas de findSetting libre pour ceux-ci. updateShift est appelee toutes les 10 ms
+local BLIP_MAX_TICKS = 50        -- duree maximale du coup de gaz
 local CUT_MAX_TICKS = 50         -- duree maximale de la coupure (pas de 10 ms)
 local CLUTCH_PRESSED = 70        -- pedale d'embrayage enfoncee (%), comme fEmbrayageEnfonce
                                  -- du module chassis, qui surveille le coup de gaz
@@ -77,7 +76,10 @@ function decodeLever()
 	end
 
 	local plane = 2
-	if sel < selLow then
+	if sel < selRev then
+		-- Arriere de ce plan : le levier ne peut pas y aller, on lit le point mort
+		return eng > engFwd and REVERSE or 0
+	elseif sel < selLow then
 		plane = 1
 	elseif sel > selHigh then
 		plane = 3
@@ -86,9 +88,6 @@ function decodeLever()
 	if eng > engFwd then
 		return 2 * plane - 1
 	elseif eng < engBack then
-		if plane == 3 then
-			return REVERSE
-		end
 		return 2 * plane
 	end
 	return 0
@@ -153,7 +152,7 @@ function updateShift()
 	if gear > 0 and gear ~= lastGear and fromGear > 0 then
 		if gear < fromGear and clutchSurelyDown() and footOff and rpmAtExit > 1500 then
 			blipTarget = rpmAtExit * gearRatio(gear) / gearRatio(fromGear)
-			blipTicksLeft = blipMaxTicks
+			blipTicksLeft = BLIP_MAX_TICKS
 		end
 		fromGear = 0
 	end

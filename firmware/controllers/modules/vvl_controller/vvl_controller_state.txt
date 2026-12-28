@@ -7,6 +7,7 @@ struct_no_prefix vvl_controller_state_s
 	bit isVvlMapCondition
 	bit isVvlAfrCondition
 	bit isVvlRpmCondition
+	bit isVvlOilPressureCondition
 	bit isVvlCondition
 
 end_struct

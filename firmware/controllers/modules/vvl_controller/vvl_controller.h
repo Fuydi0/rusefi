@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "hysteresis.h"
 #include "vvl_controller_state_generated.h"
 
 class VvlController : public vvl_controller_state_s, public EngineModule {
@@ -23,4 +24,7 @@ private:
     void updateMapConditionSatisfied();
     void updateAfrConditionSatisfied();
     void updateRpmConditionSatisfied();
+    void updateOilPressureConditionSatisfied();
+
+    Hysteresis m_activationHysteresis;
 };

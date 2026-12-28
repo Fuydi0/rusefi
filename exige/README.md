@@ -1,6 +1,6 @@
 # Projet Exige S1
 
-Ce dossier regroupe ce qui est propre à la Lotus Exige S1 à moteur K-Series :
+Ce dossier regroupe ce qui est propre à la Lotus Exige S1 à moteur Toyota 2ZZ-GE :
 scripts Lua de l'ECU (super-uaEFI) et mode d'emploi du réglage de départ.
 
 - `lua/ecu_can_rx.lua` : réception des messages CAN des autres boîtiers
@@ -45,10 +45,17 @@ firmware lui-même, avec les limites du réglage de départ.
 
 ## Réglage de départ de l'ECU
 
-`firmware/config/engines/exige_k18.cpp` contient tout le réglage de départ. Il sert au premier
-démarrage et aux premiers passages au banc : ce n'est pas un réglage fini.
+`firmware/config/engines/exige_2zz.cpp` contient tout le réglage de départ. Il sert au premier
+démarrage et aux premiers passages au banc : ce n'est pas un réglage fini. Il existe pour les deux admissions :
 
-**Le charger** : dans TunerStudio, menu Controller, « Base Tunes », bouton « Exige K18 » ;
+| Bouton dans TunerStudio | Admission | Injecteurs | Mesure de la charge |
+|---|---|---|---|
+| **« Exige 2ZZ »** (montage de départ) | Papillon électronique d'origine | 4 d'origine | Pression du collecteur |
+| « Exige 2ZZ, 4 throttles » (option) | Quatre papillons S1000RR | 8, sur deux rangées | Ouverture des papillons |
+
+Tout le reste est commun. Passer de l'un à l'autre demande de recharger le réglage et de refaire les étalonnages.
+
+**Le charger** : dans TunerStudio, menu Controller, « Base Tunes », bouton du montage choisi ;
 se reconnecter, puis coller le script Lua (la mise bout à bout décrite plus bas), enregistrer et redémarrer l'ECU.
 Charger ce réglage efface celui qui est dans l'ECU, étalonnages compris.
 
@@ -59,27 +66,67 @@ D'où viennent les valeurs :
 
 | Partie | Origine |
 |---|---|
-| Remplissage, pleine ouverture, 3 500 à 8 000 tr/min | Simulation du moteur (10 points) |
-| Remplissage, tout le reste | Estimé par un calcul, à 3 % près au-dessus de 65 % de papillon, 10 % au-dessus de 30 %, 35 % fermé |
-| Débit et temps morts des 8 injecteurs | Mesurés |
-| Avance | Prudente, celle de l'essence ; à monter au banc |
+| Remplissage, pleine ouverture | Courbe de couple publiée par Toyota pour le moteur d'origine (document SAE 2000-01-0671). Quatre papillons : 8 % de plus au plus à haut régime, gain estimé |
+| Remplissage, tout le reste | Estimé par un calcul à partir de la pleine ouverture, moins sûr papillons presque fermés |
+| Calage de l'arbre d'admission | Aucun au départ : l'arbre reste au repos, la table des cibles se remplit au banc |
+| Passage sur la grande came | 6 200 tr/min en montant, 6 000 en descendant, comme Lotus ; eau à 65 °C et huile à 250 kPa au moins |
+| Débit et temps morts, 4 injecteurs d'origine | Valeurs relevées par d'autres préparateurs, à mesurer au banc à injecteurs |
+| Débit et temps morts, 8 injecteurs | Mesurés |
+| Pression du collecteur si son capteur est perdu | Estimée pour un papillon de 60 mm, diamètre à vérifier |
+| Avance | Prudente, celle de l'essence, 2 à 4° sous l'ancien réglage car le moteur comprime plus ; à monter au banc |
 | Richesse | 0,95 à faible charge, 0,85 à pleine charge |
-| Régime maximal | 7 300 tr/min, celui de la distribution d'origine ; ne monter qu'avec des ressorts, des bielles et un carter prévus pour |
-| Pression d'huile minimale | Valeurs du manuel, avec de la marge |
+| Régime maximal | 8 000 tr/min, la limite permanente de Lotus ; 5 500 tant que l'eau est sous 60 °C. Plus haut, la pompe à huile casse la première |
+| Pression d'huile minimale | Valeurs du manuel (39 kPa au ralenti, 294 à 3 000 tr/min pour le 1ZZ, de la même famille), avec de la marge |
 | Ralenti, départ à froid, enrichissements | Estimés |
+
+### Papillon d'origine
+
+C'est le papillon électronique des Lotus à moteur 2ZZ-GE à partir de l'année-modèle 2006. Les 2ZZ-GE plus anciens, et ceux
+de Toyota décrits par le manuel, ont un papillon à câble que l'ECU ne peut pas commander.
+
+| Broche | Fil | Borne de l'ECU |
+|---|---|---|
+| 1, 2 | Moteur + et − | Sortie papillon 1 |
+| 3 | Masse capteurs | Masse capteurs |
+| 4 | Piste B, 2,25 V fermé, 4,94 V ouvert | TPS2 |
+| 5 | 5 V capteurs, commun aux deux pistes | 5 V capteurs |
+| 6 | Piste A, 0,69 V fermé, 3,87 V ouvert | TPS1, et AN13 du module châssis |
+
+La piste B arrive à son maximum avant la pleine ouverture. L'ECU doit savoir où : ouvrir le papillon à la main, noter
+l'ouverture lue par la piste A quand la piste B cesse de monter, et la mettre dans `tpsSecondaryMaximum` (65 % au départ,
+valeur habituelle de ces papillons). Si elle est fausse, l'ECU voit deux pistes en désaccord et lâche le papillon.
+
+### Injecteurs d'origine et E85
+
+Les injecteurs d'origine (310 cm³/min) suffisent à l'essence, pas à l'E85, qui demande environ 40 % de débit en plus. À pleine
+ouverture, avec 4 bar d'essence :
+
+| Éthanol | Régime atteint sans dépasser 85 % d'ouverture des injecteurs |
+|---|---|
+| 0 à 20 % | 8 000 tr/min |
+| 40 % | 7 250 tr/min |
+| 60 % | 6 750 tr/min |
+| 85 % | 6 200 tr/min |
+
+Au-delà, l'ECU coupe l'injection après 0,5 s (`maxInjectorDutySustained`) : mieux vaut une coupure qu'un mélange pauvre.
+**En E85, ne pas dépasser 6 000 tr/min pied à fond avec ces injecteurs.** Lotus avait aussi agrandi les quatre injecteurs de
+son [Exige à l'E85](https://www.greencarcongress.com/2006/08/lotus_engineeri.html).
 
 ### Contrôles avant le premier démarrage, dans l'ordre
 
 1. **Sondes lambda** (une seule fois par carte, voir ci-dessous).
-2. **Étalonner** la pédale, les papillons et les deux axes du levier. Vérifier chaque capteur contact mis :
+2. **Étalonner** la pédale, le papillon et les deux axes du levier. Vérifier chaque capteur contact mis :
    la pression collecteur doit lire la pression du jour, les températures celle du garage.
 3. **Sorties une par une**, au menu « Bench Test » : chaque bobine et chaque injecteur sur le bon cylindre,
-   **les deux rangées**, l'ordre d'allumage étant 1-3-4-2.
-4. **Cible du vilebrequin** : au démarreur, sans injection, l'ECU doit afficher un régime stable. Si elle voit des dents
-   sans jamais se synchroniser, le volant est l'autre modèle : choisir `TT_ROVER_K`, rien d'autre à changer
-   (`docs/triggers/rover-k-series.md`).
+   sur les deux rangées s'il y en a deux, l'ordre d'allumage étant 1-3-4-2.
+4. **Cible du vilebrequin** (36 dents moins 2) : au démarreur, sans injection, l'ECU doit afficher un régime stable. Le
+   capteur est une bobine à deux fils : s'il est branché à l'envers, le régime saute ou l'avance dérive avec le régime ;
+   inverser alors ses deux fils.
 5. **Avance à la lampe** : avance bloquée à 10° (« Timing Mode » fixe, « Fixed Timing » à 10), au démarreur ; corriger
-   `globalTriggerAngleOffset` jusqu'à lire 10° sur la poulie, puis revenir à « Timing Mode » dynamique.
+   `globalTriggerAngleOffset` (225 au départ) jusqu'à lire 10° sur la poulie, puis revenir à « Timing Mode » dynamique.
+   Ensuite, régler `vvtOffsets1` (316 au départ) pour lire un calage de 0° au ralenti, arbre au repos. Le moteur peut
+   se tromper d'un tour complet : s'il démarre en étincelle perdue puis cale dès que la came est reconnue, ajouter ou
+   retirer 360.
 6. **Pression d'essence** : 4 bar, pompe commandée par le PDM. Mesurer la commande qu'elle demande et la
    reporter dans la table de base de la pompe (60 % partout au départ).
 7. Rallumer l'injection et démarrer.
@@ -90,15 +137,33 @@ Tant que le module châssis n'est pas branché, le moteur reste limité à 30 % 
 
 - **Capteur de cliquetis** : bruit de fond par régime (`knockBaseNoise`) et niveau minimal d'un capteur vivant
   (`knockSensorMinLevel`). Avant ces mesures, la surveillance du capteur est sans effet.
-- **Came** : le dessin de sa cible n'est pas connu. Tant qu'elle n'est pas reconnue, l'allumage reste en étincelle perdue
-  et le moteur tourne quand même.
-- **Bobines** : courant réel au temps de charge de 2,4 ms.
+- **Bobines** : courant réel au temps de charge de 2,1 ms.
+- **Calage de l'arbre d'admission** : remplir la table des cibles au banc, 43° de vilebrequin au plus, après la table de
+  remplissage arbre au repos. Une cible qui change oblige à refaire le remplissage à cet endroit.
+- **Grande came** : au banc, le régime de passage idéal est celui où les deux courbes de couple se croisent. Le contacteur
+  de pression du circuit de levée se câble sur l'entrée 17A mais l'ECU ne le lit pas encore : si la vanne reste
+  fermée au-dessus de 6 200 tr/min, le moteur est seulement trop riche et sans puissance.
 - **Contact de frein** (borne 16A) : pas affecté, l'entrée n'a pas de résistance de rappel et aucune fonction de l'ECU
   ne l'utilise aujourd'hui.
 - **Corrections par la sonde** : coupées, pour que les erreurs de la table restent visibles.
 
-Testé par `unit_tests/tests/test_exige_k18.cpp` : masse d'air et d'essence comparées à la simulation, marge des
-deux rangées d'injecteurs sur toute la plage, limites, noms attendus par les scripts.
+Testé par `unit_tests/tests/test_exige_2zz.cpp` : masse d'air et d'essence comparées au couple publié, marge des
+injecteurs sur toute la plage et limites en E85, passage sur la grande came, limites, noms attendus par les scripts.
+
+## Ce que le 2ZZ-GE ajoute à la carte
+
+| Pièce du moteur | Borne de la super-uaEFI | Remarque |
+|---|---|---|
+| Capteur de vilebrequin, bobine à 2 fils | 11D (+) et 10D (−) | Fils torsadés blindés |
+| Capteur d'arbre à cames, bobine à 2 fils | 13D (+) et 12D (−) | Fils torsadés blindés |
+| Électrovanne de calage, 6,9 à 7,9 Ω | 29C, commandée à la masse et hachée | 12 V du PDM, sortie 7. Diode de roue libre à prévoir aux bornes de la vanne |
+| Électrovanne de levée | 20D, commandée en 12 V | L'autre borne à la masse |
+| Contacteur de pression du circuit de levée | 17A | Câblé, pas encore lu |
+| 4 bobines d'origine à 4 fils | Sorties d'allumage, sortie 2 du PDM | Le fil de retour IGF reste isolé |
+
+Les entrées Hall 1 et Hall 2 (8A et 17A), prises par les capteurs du moteur précédent, se libèrent.
+
+La grille du levier est celle de la boîte Toyota C64 : 6 vitesses, marche arrière à gauche vers l'avant.
 
 ## Où sont les réglages de chaque boîtier
 
@@ -111,7 +176,7 @@ fichier dans git ──compiler ou charger──► boîtier ──réglé au ba
 
 | Boîtier | Fichier | Ce qu'il contient |
 |---|---|---|
-| ECU | `firmware/config/engines/exige_k18.cpp`, et la table `watches` de `lua/ecu_protect.lua` | Tout le réglage moteur ; limites surveillées par le script |
+| ECU | `firmware/config/engines/exige_2zz.cpp`, et la table `watches` de `lua/ecu_protect.lua` | Tout le réglage moteur ; limites surveillées par le script |
 | PDM | exige-pdm, `firmware/boards/exige_pdm/reglages.h` | Limites de courant, délais, replis |
 | Module châssis | exige-carte-can, `firmware/module-chassis/reglages.h` | Seuils du surveillant des papillons, pneus, liaison ABS, étalonnages de départ |
 | Module d'entrées moteur | exige-carte-can, `firmware/module-entrees/reglages.h` | Capteurs montés ou non, échelles |
@@ -163,15 +228,17 @@ Code : `firmware/controllers/can/wideband_update.h`, testé par `unit_tests/test
   `FanDuty`, `Fan2Duty` et `WaterPumpDuty`. Testée par
   `unit_tests/tests/controllers/can/test_exige_pdm.cpp`. Avec ce réglage, la sortie « pompe à essence »
   de l'ECU devient le fil de secours : allumée en continu tant que la pompe est demandée, sans hachage.
-- **Capteur de papillon perdu** : le moteur continue sur la pression d'air du collecteur, régime
+- **Capteur de papillon perdu, quatre papillons** : le moteur continue sur la pression d'air du collecteur, régime
   limité (`alphaNMapFallbackVe`, `alphaNMapFallbackRpmLimit`).
-- **Capteur de pression collecteur perdu** : au ralenti, l'ECU repasse sur la table de remplissage principale, lue par
+- **Capteur de pression collecteur perdu, papillon d'origine** : l'ECU déduit la pression de l'ouverture du papillon et du
+  régime (table « MAP estimate »).
+- **Capteur de pression collecteur perdu, quatre papillons** : au ralenti, l'ECU repasse sur la table de remplissage principale, lue par
   les papillons.
 - **Capteur d'éthanol perdu** : l'essence reste calculée avec la dernière teneur mesurée, sinon avec
   `flexFallbackEthanol`. L'avance, elle, perd sa part due à l'éthanol : la table d'avance de base
   doit donc être celle de l'essence.
 
-Ces deux replis valent 0 (coupés) par défaut ; le réglage de départ les active.
+Les deux réglages `alphaNMapFallback` valent 0 (coupés) par défaut ; le réglage à quatre papillons les active.
 Détails : `docs/AI/fueling_system.md`, « Sensor loss fallbacks ».
 
 ## Autres fichiers

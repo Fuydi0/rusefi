@@ -107,7 +107,7 @@
 ! This is the version of the data stored in flash configuration
 ! Any time an incompatible change is made to the configuration format stored in flash,
 ! update this string to the current date!
-#define FLASH_DATA_VERSION 261223
+#define FLASH_DATA_VERSION 261228
 
 ! Remove next line when Java toolset gets adjusted to load those from json config into VariablesRegistry
 ! Also remove file integration/generated/rusefi_config_generated_enums.txt
@@ -1986,6 +1986,8 @@ struct vvl_s
     uint16_t activationRpm;;"rpm", 1, 0, 0, 20000, 0
     uint16_t deactivationRpm;;"rpm", 1, 0, 0, 20000, 0
     uint16_t deactivationRpmWindow;;"rpm", 1, 0, 0, 20000, 0
+    uint16_t activationRpmWindow;Once switched on, the cam stays on until RPM falls this much below the activation RPM. Prevents switching back and forth around the threshold. 0 switches off right below the activation RPM.;"rpm", 1, 0, 0, 20000, 0
+    int16_t minimumOilPressure;Oil pressure needed to switch the cam. The switch is refused when the sensor is lost. 0 disables the condition.;{bitStringValue(pressureUnitsLabels, useMetricOnInterface)}, {useMetricOnInterface ? 1 : @@UNITS_KPA_TO_PSI@@}, 0, 0, {useMetricOnInterface ? 1000 : 145}, 0
 end_struct
 
     vvl_s vvlController;
